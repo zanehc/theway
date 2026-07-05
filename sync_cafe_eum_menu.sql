@@ -51,6 +51,10 @@ SELECT '애플주스', '사과 주스', 2000, 'beverage', true, '/menu-images/ge
 WHERE NOT EXISTS (SELECT 1 FROM menus WHERE name = '애플주스');
 
 INSERT INTO menus (name, description, price, category, is_available, image_url)
+SELECT '레몬수', '신선한 레몬을 넣은 시원한 물', 1000, 'beverage', true, '/menu-images/generated/lemon-water.jpg'
+WHERE NOT EXISTS (SELECT 1 FROM menus WHERE name = '레몬수');
+
+INSERT INTO menus (name, description, price, category, is_available, image_url)
 SELECT '뽀로로 주스', '어린이 음료', 1000, 'beverage', true, '/menu-images/generated/pororo-juice.png'
 WHERE NOT EXISTS (SELECT 1 FROM menus WHERE name = '뽀로로 주스');
 
@@ -84,6 +88,14 @@ WHERE NOT EXISTS (SELECT 1 FROM menus WHERE name = '생강차');
 
 UPDATE menus SET image_url = '/menu-images/generated/apple-juice.png'
 WHERE name = '애플주스';
+
+UPDATE menus SET
+  description = '신선한 레몬을 넣은 시원한 물',
+  price = 1000,
+  category = 'beverage',
+  is_available = true,
+  image_url = '/menu-images/generated/lemon-water.jpg'
+WHERE name = '레몬수';
 
 UPDATE menus SET image_url = '/menu-images/generated/hot-grapefruit-tea.png'
 WHERE name = '자몽차';

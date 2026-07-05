@@ -20,6 +20,7 @@ INSERT INTO menus (name, description, price, category, is_available, image_url) 
 ('따뜻한 화이트 모카', '화이트 초콜릿과 에스프레소', 3500, 'coffee', true, 'https://images.unsplash.com/photo-1578314675249-a6910f80cc4e?w=400&h=300&fit=crop'),
 
 -- 음료 카테고리
+('레몬수', '신선한 레몬을 넣은 시원한 물', 1000, 'beverage', true, '/menu-images/generated/lemon-water.jpg'),
 ('레몬에이드', '상큼한 레몬과 탄산수', 3000, 'beverage', true, 'https://images.unsplash.com/photo-1621263764928-df1444c5e859?w=400&h=300&fit=crop'),
 ('라임에이드', '상큼한 라임과 탄산수', 3000, 'beverage', true, 'https://images.unsplash.com/photo-1621263764928-df1444c5e859?w=400&h=300&fit=crop'),
 ('자몽에이드', '새콤달콤한 자몽에이드', 3500, 'beverage', true, 'https://images.unsplash.com/photo-1621263764928-df1444c5e859?w=400&h=300&fit=crop'),

@@ -25,6 +25,7 @@ INSERT INTO menus (name, description, price, category, is_available) VALUES
 ('레몬차', '신선한 레몬과 꿀의 조화, 상쾌한 맛', 2000, 'tea', true),
 
 -- 음료 카테고리
+('레몬수', '신선한 레몬을 넣은 시원한 물', 1000, 'beverage', true),
 ('레몬에이드', '상큼한 레몬과 탄산수', 3000, 'beverage', true),
 ('유자에이드', '상큼한 유자와 탄산수', 3000, 'beverage', true),
 ('오렌지에이드', '상큼한 오렌지와 탄산수', 3000, 'beverage', true),
