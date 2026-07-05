@@ -129,7 +129,7 @@ function MenuFormModal({
   const isEdit = mode === "edit" && menu;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
       <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6">
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
@@ -650,7 +650,7 @@ export default function Menus() {
         )}
 
         {deletingMenu && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-4">
             <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
               <h2 className="text-xl font-black text-ink">메뉴 삭제</h2>
               <p className="mt-2 text-sm font-medium text-mute">
