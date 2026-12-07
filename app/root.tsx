@@ -16,6 +16,8 @@ import { GlobalToast } from "./components/GlobalToast";
 import { supabase } from "./lib/supabase";
 import ChurchGroupModal from "./components/ChurchGroupModal";
 import { usePushSubscription } from "./hooks/usePushSubscription";
+import { useNativePush } from "./hooks/useNativePush";
+import { NativeBridge } from "./components/NativeBridge";
 import { applyTheme, getThemeChoice, themeInitScript } from "./lib/theme";
 
 type UserProfile = {
@@ -59,6 +61,7 @@ export default function App() {
   const [roleResolved, setRoleResolved] = useState(false);
 
   usePushSubscription(user?.id);
+  useNativePush(user?.id);
 
   // Safari 호환성을 위해 항상 useLoaderData 호출
   const loaderData = useLoaderData<typeof loader>();
@@ -253,6 +256,7 @@ export default function App() {
             {isClient && <BottomNavigation user={user} />}
           </div>
           {isClient && <GlobalToast />}
+          {isClient && <NativeBridge />}
           {isClient && showChurchGroupModal && user && (
             <ChurchGroupModal
               userId={user.id}

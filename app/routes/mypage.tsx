@@ -5,6 +5,7 @@ import type { UserOrderHistory } from '~/types';
 import { useNavigate, useOutletContext } from '@remix-run/react';
 import { useNotifications } from '~/contexts/NotificationContext';
 import { signOutAndClearSession } from '~/lib/authClient';
+import { useDialog } from '~/hooks/useDialog';
 
 interface User {
   id: string;
@@ -348,6 +349,40 @@ export default function MyPage() {
     window.location.replace('/');
   };
 
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const closeDelete = () => {
+    if (deleting) return;
+    setDeleteOpen(false);
+    setDeleteConfirm('');
+  };
+  const deleteDialog = useDialog(deleteOpen, closeDelete);
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirm.trim() !== '탈퇴') return;
+    setDeleting(true);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/account-delete', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token ?? ''}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: '탈퇴' }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        addToast(result.error || '회원 탈퇴에 실패했습니다.', 'error');
+        setDeleting(false);
+        return;
+      }
+      await signOutAndClearSession();
+      window.location.replace('/?success=' + encodeURIComponent('회원 탈퇴가 완료되었습니다.'));
+    } catch {
+      addToast('회원 탈퇴 중 오류가 발생했습니다.', 'error');
+      setDeleting(false);
+    }
+  };
+
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordError('');
@@ -659,6 +694,63 @@ export default function MyPage() {
             로그아웃
           </button>
         </div>
+
+        {/* 회원 탈퇴 (스토어 정책상 앱 안에서 직접 할 수 있어야 한다) */}
+        <div className="mt-8 text-center">
+          <button
+            type="button"
+            onClick={() => setDeleteOpen(true)}
+            className="text-sm text-mute underline hover:text-danger"
+          >
+            회원 탈퇴
+          </button>
+        </div>
+
+        {deleteOpen && (
+          <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/40 p-4" onClick={closeDelete}>
+            <div
+              {...deleteDialog}
+              aria-labelledby="delete-account-title"
+              className="w-full max-w-md rounded-2xl bg-canvas p-6 shadow-large outline-none"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 id="delete-account-title" className="text-lg font-bold text-ink">회원 탈퇴</h2>
+              <ul className="mt-3 list-disc pl-5 text-sm leading-relaxed text-body space-y-1">
+                <li>회원 정보, 로그인 계정, 알림 기록, 미사용 쿠폰이 즉시 삭제되며 되돌릴 수 없습니다.</li>
+                <li>지난 주문은 매출 집계를 위해 이름 없이(&lsquo;탈퇴회원&rsquo;) 남습니다.</li>
+                <li>같은 이메일로 다시 가입할 수 있지만 이전 기록은 연결되지 않습니다.</li>
+              </ul>
+              <label className="mt-4 block text-sm font-medium text-body" htmlFor="delete-account-confirm">
+                계속하려면 <strong className="text-ink">탈퇴</strong>라고 입력하세요.
+              </label>
+              <input
+                id="delete-account-confirm"
+                value={deleteConfirm}
+                onChange={(e) => setDeleteConfirm(e.target.value)}
+                autoComplete="off"
+                className="mt-1 block w-full rounded-2xl border border-hairline bg-field px-3 py-3 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+              />
+              <div className="mt-5 flex gap-3">
+                <button
+                  type="button"
+                  onClick={closeDelete}
+                  disabled={deleting}
+                  className="flex-1 rounded-2xl border border-hairline px-4 py-3 text-body disabled:opacity-50"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteAccount}
+                  disabled={deleting || deleteConfirm.trim() !== '탈퇴'}
+                  className="flex-1 rounded-2xl bg-danger px-4 py-3 font-semibold text-white disabled:opacity-50"
+                >
+                  {deleting ? '처리 중...' : '탈퇴하기'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

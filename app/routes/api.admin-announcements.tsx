@@ -1,16 +1,8 @@
 import type { ActionFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
 import { createClient } from "@supabase/supabase-js";
-import webpush from "web-push";
 import { createServerSupabaseClient } from "~/lib/supabase";
-
-if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
-  webpush.setVapidDetails(
-    "mailto:admin@theway-cafe.com",
-    process.env.VAPID_PUBLIC_KEY,
-    process.env.VAPID_PRIVATE_KEY
-  );
-}
+import { sendPush } from "~/lib/push";
 
 async function requireAdmin(request: Request) {
   const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
@@ -51,52 +43,6 @@ async function requireAdmin(request: Request) {
   }
 
   return { supabase: createServerSupabaseClient(), user: authData.user };
-}
-
-async function sendWebPush(
-  supabase: ReturnType<typeof createServerSupabaseClient>,
-  userIds: string[],
-  payload: { title: string; body: string; url: string }
-) {
-  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY || userIds.length === 0) {
-    return { attempted: 0 };
-  }
-
-  const { data: subs, error } = await supabase
-    .from("push_subscriptions")
-    .select("user_id, endpoint, p256dh, auth")
-    .in("user_id", userIds);
-
-  if (error) {
-    console.error("Announcement push subscription lookup failed:", error);
-    return { attempted: 0 };
-  }
-
-  if (!subs?.length) return { attempted: 0 };
-
-  const message = JSON.stringify({
-    title: payload.title,
-    body: payload.body,
-    tag: "announcement",
-    url: payload.url,
-  });
-
-  await Promise.allSettled(
-    subs.map((sub) =>
-      webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        message
-      ).catch((err) => {
-        if (err.statusCode === 404 || err.statusCode === 410) {
-          supabase.from("push_subscriptions").delete()
-            .eq("user_id", sub.user_id).eq("endpoint", sub.endpoint);
-        }
-        console.error("Announcement web push send error:", (err as any).statusCode);
-      })
-    )
-  );
-
-  return { attempted: subs.length };
 }
 
 async function getFallbackOrderId(supabase: ReturnType<typeof createServerSupabaseClient>) {
@@ -172,10 +118,11 @@ export async function action({ request }: ActionFunctionArgs) {
 
   try {
     const notificationResult = await insertAnnouncementNotifications(admin.supabase, userIds, message);
-    const pushResult = await sendWebPush(admin.supabase, userIds, {
+    const pushResult = await sendPush(admin.supabase, userIds, {
       title: "길을여는교회 공지",
       body: message,
       url: "/",
+      tag: "announcement",
     });
 
     return json({

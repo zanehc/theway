@@ -1,4 +1,5 @@
 import { createServerSupabaseClient, supabase } from './supabase';
+import { sendPush } from './push';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Menu, Order, OrderItem, User, OrderWithItems, UserOrderHistory, OrderStatusUpdate, Coupon } from '~/types';
 
@@ -30,50 +31,6 @@ function getWriteClient() {
 function getOrderNumberLabel(order: { id?: string | null; order_number?: string | null }) {
   const orderNumber = order.order_number || order.id?.slice(-8) || '';
   return orderNumber ? `#${orderNumber}` : '';
-}
-
-async function sendWebPush(
-  client: ReturnType<typeof createServerSupabaseClient>,
-  userId: string,
-  payload: { title: string; body: string; orderId: string; url: string; tag?: string }
-) {
-  if (typeof window !== 'undefined') return;
-  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return;
-
-  try {
-    const webpush = await import('web-push');
-    webpush.default.setVapidDetails(
-      'mailto:admin@theway-cafe.com',
-      process.env.VAPID_PUBLIC_KEY,
-      process.env.VAPID_PRIVATE_KEY
-    );
-
-    const { data: subs } = await client
-      .from('push_subscriptions')
-      .select('endpoint, p256dh, auth')
-      .eq('user_id', userId);
-
-    if (!subs?.length) return;
-
-    const message = JSON.stringify(payload);
-    await Promise.allSettled(
-      subs.map((sub: any) =>
-        webpush.default.sendNotification(
-          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          message
-        ).catch((err: any) => {
-          if (err.statusCode === 404 || err.statusCode === 410) {
-            client.from('push_subscriptions').delete()
-              .eq('user_id', userId)
-              .eq('endpoint', sub.endpoint);
-          }
-          console.error('Web push send error:', err.statusCode);
-        })
-      )
-    );
-  } catch (error) {
-    console.error('Web push setup/send failed:', error);
-  }
 }
 
 // Menu queries
@@ -324,20 +281,18 @@ export async function createOrder(orderData: {
           message: orderMessage
         }));
 
-        await Promise.all(
-          adminNotifications.map(notification =>
-            Promise.all([
-              createNotification(notification),
-              sendWebPush(notificationClient, notification.user_id, {
-                title: '이음카페 새 주문',
-                body: orderMessage,
-                orderId: order.id,
-                url: '/orders/history',
-                tag: `${order.id}:new_order`,
-              }),
-            ])
-          )
-        );
+        await Promise.all([
+          ...adminNotifications.map(notification => createNotification(notification)),
+          // 봉사자 폰: 전용 알림음 + iOS Time Sensitive (app/lib/push.ts)
+          sendPush(notificationClient, adminUsers.map(admin => admin.id), {
+            title: '이음카페 새 주문',
+            body: orderMessage,
+            orderId: order.id,
+            url: '/orders/history',
+            tag: `${order.id}:new_order`,
+            channel: 'new_order',
+          }),
+        ]);
         console.log('📱 New order notifications sent to', adminUsers.length, 'admins/staff');
       }
 
@@ -355,25 +310,23 @@ export async function createOrder(orderData: {
         );
 
         if (recipients.length > 0) {
-          await Promise.all(
-            recipients.map((memberId) =>
-              Promise.all([
-                createNotification({
-                  user_id: memberId,
-                  order_id: order.id,
-                  type: 'group_order',
-                  message: groupMessage,
-                }),
-                sendWebPush(notificationClient, memberId, {
-                  title: '우리 목장 새 주문',
-                  body: groupMessage,
-                  orderId: order.id,
-                  url: '/orders/history',
-                  tag: `${order.id}:group_order`,
-                }),
-              ])
-            )
-          );
+          await Promise.all([
+            ...recipients.map((memberId) =>
+              createNotification({
+                user_id: memberId,
+                order_id: order.id,
+                type: 'group_order',
+                message: groupMessage,
+              })
+            ),
+            sendPush(notificationClient, recipients, {
+              title: '우리 목장 새 주문',
+              body: groupMessage,
+              orderId: order.id,
+              url: '/orders/history',
+              tag: `${order.id}:group_order`,
+            }),
+          ]);
           console.log('📱 Group order notifications sent to', recipients.length, 'members');
         }
       }

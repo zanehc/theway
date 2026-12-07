@@ -2,6 +2,7 @@ import type { LoaderFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
 import { useLoaderData, Link, useOutletContext, useNavigation } from "@remix-run/react";
 import { useState, useEffect, useCallback } from "react";
+import { copyText, shareFile } from "~/lib/native";
 import { supabase } from "~/lib/supabase";
 import { getAccessToken, signOutAndClearSession } from "~/lib/authClient";
 import { useNotifications } from "~/contexts/NotificationContext";
@@ -104,7 +105,7 @@ const buildGoogleCalendarUrl = (event: CalendarEvent) => {
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 };
 
-const downloadAppleCalendarEvent = (event: CalendarEvent) => {
+const downloadAppleCalendarEvent = async (event: CalendarEvent) => {
   const range = parseKoreanEventDate(event.date);
   if (!range) return;
 
@@ -127,11 +128,20 @@ const downloadAppleCalendarEvent = (event: CalendarEvent) => {
     'END:VCALENDAR',
   ].join('\r\n');
 
+  const filename = `${title.replace(/[\\/:*?"<>|]/g, '').trim() || 'church-event'}.ics`;
+
+  // 앱 웹뷰에서는 a[download] 가 동작하지 않으므로 공유 시트로 넘긴다(캘린더 앱으로 열기).
+  try {
+    if (await shareFile(filename, ics, title)) return;
+  } catch (error) {
+    console.error('Calendar share failed:', error);
+  }
+
   const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${title.replace(/[\\/:*?"<>|]/g, '').trim() || 'church-event'}.ics`;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -312,14 +322,14 @@ export default function Index() {
   const [copiedCafe, setCopiedCafe] = useState(false);
 
   const copyAccount = (number: string, idx: number) => {
-    navigator.clipboard.writeText(number).then(() => {
+    copyText(number).then(() => {
       setCopiedIdx(idx);
       setTimeout(() => setCopiedIdx(null), 1500);
     }).catch(() => {});
   };
 
   const copyCafeAccount = () => {
-    navigator.clipboard.writeText('3333-29-6621229').then(() => {
+    copyText('3333-29-6621229').then(() => {
       setCopiedCafe(true);
       setTimeout(() => setCopiedCafe(false), 1500);
     }).catch(() => {});

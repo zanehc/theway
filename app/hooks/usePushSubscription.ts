@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { supabase } from "~/lib/supabase";
+import { isNativeApp } from "~/lib/native";
 
 const VAPID_PUBLIC_KEY = typeof window !== "undefined"
   ? (window as any).__ENV?.VAPID_PUBLIC_KEY
@@ -18,6 +19,8 @@ async function getToken(): Promise<string | null> {
 }
 
 async function registerAndSubscribe() {
+  // 앱에서는 네이티브 푸시(useNativePush)를 쓴다. 웹 푸시까지 받으면 알림이 두 번 온다.
+  if (isNativeApp()) return;
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
   if (!VAPID_PUBLIC_KEY) return;
 

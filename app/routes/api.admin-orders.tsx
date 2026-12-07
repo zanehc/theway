@@ -1,16 +1,8 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import webpush from "web-push";
 import { requireRole } from "~/lib/auth.server";
-
-if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
-  webpush.setVapidDetails(
-    "mailto:admin@theway-cafe.com",
-    process.env.VAPID_PUBLIC_KEY,
-    process.env.VAPID_PRIVATE_KEY
-  );
-}
+import { sendPush, type PushPayload } from "~/lib/push";
 
 async function requireAdmin(request: Request) {
   const auth = await requireRole(request, ["admin", "staff"]);
@@ -52,38 +44,6 @@ async function createNotification(
   }
 }
 
-async function sendWebPush(
-  supabase: SupabaseClient,
-  userId: string,
-  payload: { title: string; body: string; orderId: string; url: string; tag?: string }
-) {
-  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return;
-
-  const { data: subs } = await supabase
-    .from("push_subscriptions")
-    .select("endpoint, p256dh, auth")
-    .eq("user_id", userId);
-
-  if (!subs?.length) return;
-
-  const message = JSON.stringify(payload);
-  await Promise.allSettled(
-    subs.map((sub) =>
-      webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        message
-      ).catch((err) => {
-        // 만료된 구독은 DB에서 제거
-        if (err.statusCode === 404 || err.statusCode === 410) {
-          supabase.from("push_subscriptions").delete()
-            .eq("user_id", userId).eq("endpoint", sub.endpoint);
-        }
-        console.error("Web push send error:", (err as any).statusCode);
-      })
-    )
-  );
-}
-
 function normalizeProfileValue(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -120,23 +80,21 @@ async function notifyOrderRecipients(
   supabase: SupabaseClient,
   order: { user_id?: string | null; customer_name?: string | null; church_group?: string | null },
   notification: { order_id: string; type: string; message: string },
-  pushPayload: { title: string; body: string; orderId: string; url: string; tag?: string }
+  pushPayload: PushPayload
 ) {
   const recipientIds = await getNotificationRecipientIds(supabase, order);
 
-  await Promise.all(
-    recipientIds.map((userId) =>
-      Promise.all([
-        createNotification(supabase, {
-          user_id: userId,
-          order_id: notification.order_id,
-          type: notification.type,
-          message: notification.message,
-        }),
-        sendWebPush(supabase, userId, pushPayload),
-      ])
-    )
-  );
+  await Promise.all([
+    ...recipientIds.map((userId) =>
+      createNotification(supabase, {
+        user_id: userId,
+        order_id: notification.order_id,
+        type: notification.type,
+        message: notification.message,
+      })
+    ),
+    sendPush(supabase, recipientIds, pushPayload),
+  ]);
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {

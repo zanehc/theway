@@ -22,7 +22,7 @@ export default function ForgotPasswordPage() {
       setError(null);
 
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: 'https://theway2.vercel.app/auth/reset-password'
+        redirectTo: `${window.location.origin}/auth/reset-password`
       });
 
       if (error) {

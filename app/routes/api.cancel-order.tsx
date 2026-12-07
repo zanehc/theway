@@ -1,6 +1,7 @@
 import type { ActionFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
 import { createServerSupabaseClient } from "~/lib/supabase";
+import { sendPush } from "~/lib/push";
 
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") {
@@ -74,14 +75,26 @@ export async function action({ request }: ActionFunctionArgs) {
       .in("role", ["admin", "staff"]);
 
     if (staffUsers && staffUsers.length > 0) {
-      await serviceClient.from("notifications").insert(
-        staffUsers.map((u: { id: string }) => ({
-          user_id: u.id,
-          order_id: orderId,
-          type: "order_cancelled",
-          message,
-        }))
-      );
+      const staffIds = staffUsers.map((u: { id: string }) => u.id);
+      await Promise.all([
+        serviceClient.from("notifications").insert(
+          staffIds.map((id) => ({
+            user_id: id,
+            order_id: orderId,
+            type: "order_cancelled",
+            message,
+          }))
+        ),
+        // 만들던 음료를 멈출 수 있게 새 주문과 같은 채널(알림음)로 보낸다.
+        sendPush(serviceClient, staffIds, {
+          title: "이음카페 주문 취소",
+          body: message,
+          orderId,
+          url: "/orders/history",
+          tag: `${orderId}:new_order`,
+          channel: "new_order",
+        }),
+      ]);
     }
   } catch (notifError) {
     console.error("Customer cancel notification failed:", notifError);

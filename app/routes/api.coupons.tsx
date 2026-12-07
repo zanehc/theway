@@ -1,17 +1,9 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import webpush from "web-push";
 import { createServerSupabaseClient } from "~/lib/supabase";
 import { createCoupon, getAllCoupons } from "~/lib/database";
-
-if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
-  webpush.setVapidDetails(
-    "mailto:admin@theway-cafe.com",
-    process.env.VAPID_PUBLIC_KEY,
-    process.env.VAPID_PRIVATE_KEY
-  );
-}
+import { sendPush } from "~/lib/push";
 
 // 쿠폰 알림 메시지 생성
 function buildCouponMessage(discountPercent: number, description: string) {
@@ -75,54 +67,6 @@ async function insertCouponNotifications(
 
   const fallbackResult = await supabase.from("notifications").insert(buildRows(fallbackOrderId));
   if (fallbackResult.error) throw fallbackResult.error;
-}
-
-async function sendCouponWebPush(
-  supabase: SupabaseClient,
-  userIds: string[],
-  message: string
-) {
-  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY || userIds.length === 0) {
-    return;
-  }
-
-  const { data: subs, error } = await supabase
-    .from("push_subscriptions")
-    .select("user_id, endpoint, p256dh, auth")
-    .in("user_id", userIds);
-
-  if (error) {
-    console.error("쿠폰 푸시 구독 조회 실패:", error);
-    return;
-  }
-  if (!subs?.length) return;
-
-  const payload = JSON.stringify({
-    title: "이음카페 쿠폰 발급",
-    body: message,
-    tag: "coupon",
-    url: "/orders/new",
-  });
-
-  await Promise.allSettled(
-    subs.map((sub: any) =>
-      webpush
-        .sendNotification(
-          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          payload
-        )
-        .catch((err: any) => {
-          if (err?.statusCode === 404 || err?.statusCode === 410) {
-            supabase
-              .from("push_subscriptions")
-              .delete()
-              .eq("user_id", sub.user_id)
-              .eq("endpoint", sub.endpoint);
-          }
-          console.error("쿠폰 푸시 발송 오류:", err?.statusCode);
-        })
-    )
-  );
 }
 
 async function requireAdmin(request: Request) {
@@ -243,7 +187,12 @@ export async function action({ request }: ActionFunctionArgs) {
         if (recipients.length > 0) {
           const message = buildCouponMessage(Math.round(discountPercent), description);
           await insertCouponNotifications(admin.supabase, recipients, message);
-          await sendCouponWebPush(admin.supabase, recipients, message);
+          await sendPush(admin.supabase, recipients, {
+            title: "이음카페 쿠폰 발급",
+            body: message,
+            url: "/orders/new",
+            tag: "coupon",
+          });
           notifiedCount = recipients.length;
         }
       } catch (notifyError) {

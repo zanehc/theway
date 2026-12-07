@@ -11,49 +11,50 @@ export default function ResetPasswordPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    // URL에서 액세스 토큰 확인 (해시와 쿼리 파라미터 모두 확인)
-    const urlParams = new URLSearchParams(window.location.search);
-    const hash = window.location.hash;
-    
-    let accessToken = urlParams.get('access_token');
-    let refreshToken = urlParams.get('refresh_token');
-    let type = urlParams.get('type');
-    
-    // 해시에서도 토큰 확인
-    if (!accessToken && hash) {
-      const hashParams = new URLSearchParams(hash.substring(1));
-      accessToken = hashParams.get('access_token');
-      refreshToken = hashParams.get('refresh_token');
-      type = hashParams.get('type');
-    }
-    
-    // type이 recovery가 아닌 경우 처리
-    if (type !== 'recovery') {
-      setError('유효하지 않은 비밀번호 재설정 링크입니다.');
-      return;
-    }
-    
-    if (!accessToken) {
-      setError('유효하지 않은 비밀번호 재설정 링크입니다.');
-      return;
-    }
+    // 재설정 메일 링크가 어떤 형식으로 오든 세션을 만든다.
+    // 1) ?token_hash=...&type=recovery  메일 템플릿이 {{ .TokenHash }} 를 쓰는 경우. 어느 브라우저에서 열어도 된다
+    //    (앱에서 요청하고 메일 앱이 외부 브라우저로 열어도 동작).
+    // 2) ?code=...                       기본 PKCE 링크. 재설정을 요청한 바로 그 브라우저에서만 교환된다.
+    // 3) #access_token=...&type=recovery 예전(implicit) 링크.
+    const params = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.substring(1));
+    const tokenHash = params.get('token_hash');
+    const code = params.get('code');
+    const accessToken = params.get('access_token') || hashParams.get('access_token');
+    const refreshToken = params.get('refresh_token') || hashParams.get('refresh_token');
+    const type = params.get('type') || hashParams.get('type');
+    const linkError = params.get('error_description') || hashParams.get('error_description');
 
-    // 세션 설정
-    const setSession = async () => {
-      const { error } = await supabase.auth.setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken || ''
-      });
-      
-      if (error) {
-        console.error('Session error:', error);
-        setError('세션 설정 중 오류가 발생했습니다: ' + error.message);
-      } else {
-        console.log('Session set successfully');
+    const establishSession = async () => {
+      if (linkError) {
+        setError('재설정 링크가 만료되었거나 이미 사용되었습니다. 다시 요청해주세요.');
+        return;
       }
+      if (tokenHash && type === 'recovery') {
+        const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
+        if (error) setError('재설정 링크가 만료되었거나 이미 사용되었습니다. 다시 요청해주세요.');
+        return;
+      }
+      if (code) {
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (error) {
+          console.error('Recovery code exchange failed:', error);
+          setError('이 링크는 재설정을 요청한 브라우저(또는 앱)에서만 열 수 있습니다. 메일 링크를 길게 눌러 같은 브라우저에서 열거나, 다시 요청해주세요.');
+        }
+        return;
+      }
+      if (accessToken && type === 'recovery') {
+        const { error } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken || '',
+        });
+        if (error) setError('세션 설정 중 오류가 발생했습니다: ' + error.message);
+        return;
+      }
+      setError('유효하지 않은 비밀번호 재설정 링크입니다.');
     };
 
-    setSession();
+    establishSession();
   }, []);
 
   const handleResetPassword = async (e: React.FormEvent) => {

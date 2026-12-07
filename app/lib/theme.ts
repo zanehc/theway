@@ -1,5 +1,6 @@
 // 화면 테마(VS Code Light Modern / Dark Modern) 선택과 적용.
 // 색상 값 자체는 app/tailwind.css 의 :root / [data-theme="dark"] 변수에 있다.
+import { syncStatusBar } from "./native";
 
 export type ThemeChoice = "system" | "light" | "dark";
 
@@ -26,6 +27,8 @@ export function applyTheme(choice: ThemeChoice) {
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute("content", THEME_COLOR[resolved]);
+  // 앱에서는 상태바 글자색도 페이지 테마에 맞춘다(기기 설정과 다를 수 있음).
+  syncStatusBar(resolved);
 }
 
 export function setThemeChoice(choice: ThemeChoice) {

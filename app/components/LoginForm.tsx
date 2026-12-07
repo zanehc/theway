@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '~/lib/supabase';
+import { startOAuthLogin } from '~/lib/oauth';
+import { AppleSignInButton } from '~/components/AppleSignInButton';
 
 interface LoginFormProps {
   onSwitchToSignup: () => void;
@@ -51,15 +53,10 @@ export function LoginForm({ onSwitchToSignup, onLoginSuccess }: LoginFormProps) 
     setError('');
 
     try {
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
-        },
-      });
+      const error = await startOAuthLogin('google', { onCancel: () => setLoading(false) });
 
       if (error) {
-        setError(`구글 로그인 실패: ${error.message}`);
+        setError(`구글 로그인 실패: ${error}`);
         setLoading(false);
       }
       // 성공 시 자동으로 리다이렉트되므로 여기서는 아무것도 안 함
@@ -74,16 +71,10 @@ export function LoginForm({ onSwitchToSignup, onLoginSuccess }: LoginFormProps) 
     setError('');
 
     try {
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'kakao',
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
-          scopes: 'profile_nickname profile_image account_email',
-        },
-      });
+      const error = await startOAuthLogin('kakao', { onCancel: () => setLoading(false) });
 
       if (error) {
-        setError(`카카오 로그인 실패: ${error.message}`);
+        setError(`카카오 로그인 실패: ${error}`);
         setLoading(false);
       }
       // 성공 시 자동으로 리다이렉트되므로 여기서는 아무것도 안 함
@@ -146,6 +137,8 @@ export function LoginForm({ onSwitchToSignup, onLoginSuccess }: LoginFormProps) 
           </svg>
           <span className="font-semibold">{loading ? '연결 중...' : '카카오로 로그인'}</span>
         </button>
+
+        <AppleSignInButton disabled={loading} onError={setError} />
       </div>
 
       {/* 구분선 */}

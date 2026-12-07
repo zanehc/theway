@@ -1,10 +1,22 @@
 import { useState, useEffect } from "react";
 import { supabase } from "~/lib/supabase";
-import { useNavigate, useOutletContext } from "@remix-run/react";
+import { startOAuthLogin } from "~/lib/oauth";
+import { AppleSignInButton } from "~/components/AppleSignInButton";
+import { Link, useNavigate, useOutletContext } from "@remix-run/react";
 import { SignupForm } from "~/components/SignupForm";
 import { signOutAndClearSession } from "~/lib/authClient";
 import { ThemeToggle } from "~/components/ThemeToggle";
 import TheWayAiChat from "~/components/TheWayAiChat";
+
+function LegalLinks() {
+  return (
+    <nav className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-mute">
+      <Link to="/terms" className="underline">이용약관</Link>
+      <Link to="/privacy" className="underline">개인정보처리방침</Link>
+      <Link to="/account-deletion" className="underline">계정 삭제 안내</Link>
+    </nav>
+  );
+}
 
 export default function OtherPage() {
   // root.tsx에서 관리하는 인증 상태를 사용
@@ -146,15 +158,10 @@ export default function OtherPage() {
     setError(null);
 
     try {
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
-        },
-      });
+      const error = await startOAuthLogin('google', { onCancel: () => setLoading(false) });
 
       if (error) {
-        setError(`구글 로그인 실패: ${error.message}`);
+        setError(`구글 로그인 실패: ${error}`);
         setLoading(false);
       }
       // 성공 시 자동으로 리다이렉트
@@ -170,16 +177,10 @@ export default function OtherPage() {
     setError(null);
 
     try {
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'kakao',
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
-          scopes: 'profile_nickname profile_image account_email',
-        },
-      });
+      const error = await startOAuthLogin('kakao', { onCancel: () => setLoading(false) });
 
       if (error) {
-        setError(`카카오 로그인 실패: ${error.message}`);
+        setError(`카카오 로그인 실패: ${error}`);
         setLoading(false);
       }
       // 성공 시 자동으로 리다이렉트
@@ -371,6 +372,7 @@ export default function OtherPage() {
               >
                 로그아웃
               </button>
+              <LegalLinks />
             </div>
           </div>
         </div>
@@ -524,6 +526,8 @@ export default function OtherPage() {
               </svg>
               <span className="font-semibold">{loading ? '연결 중...' : '카카오로 로그인'}</span>
             </button>
+
+            <AppleSignInButton disabled={loading} onError={setError} />
           </div>
 
           {/* 구분선 */}
@@ -596,6 +600,7 @@ export default function OtherPage() {
             </div>
 
             <ThemeToggle />
+            <LegalLinks />
           </div>
         </div>
       </div>

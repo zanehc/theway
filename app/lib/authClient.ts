@@ -2,8 +2,33 @@ import type { FormEvent } from 'react';
 import { supabase } from './supabase';
 
 const AUTH_STORAGE_KEY = 'theway-cafe-auth-token';
+// Same key as DEVICE_TOKEN_STORAGE_KEY in app/hooks/useNativePush.ts (not imported to keep this module light).
+const DEVICE_TOKEN_STORAGE_KEY = 'theway-device-token';
+
+/** Stops native push to this device for the signed-in user. Best effort, never blocks logout for long. */
+async function unregisterDeviceToken() {
+  let deviceToken: string | null = null;
+  try { deviceToken = window.localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY); } catch { /* storage unavailable */ }
+  if (!deviceToken) return;
+  const accessToken = await getAccessToken();
+  if (!accessToken) return;
+  try {
+    await Promise.race([
+      fetch('/api/device-token', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: deviceToken }),
+      }),
+      new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+    ]);
+  } catch { /* offline: the server prunes the token when FCM rejects it */ }
+  try { window.localStorage.removeItem(DEVICE_TOKEN_STORAGE_KEY); } catch { /* storage unavailable */ }
+}
 
 export async function signOutAndClearSession() {
+  // 로그아웃한 봉사자 폰에 주문 알림이 계속 가지 않도록, 세션을 지우기 전에 기기 토큰부터 해제한다.
+  if (typeof window !== 'undefined') await unregisterDeviceToken();
+
   // 스토리지를 먼저 지워서 redirect 후 getSession()이 null을 반환하도록 보장
   if (typeof window !== 'undefined') {
     try { window.localStorage.removeItem(AUTH_STORAGE_KEY); } catch {}
