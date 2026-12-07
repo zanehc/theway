@@ -23,6 +23,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run cap:open:android` - Open Android Studio
 - `npm run cap:open:ios` - Open Xcode
 
+The native apps are a shell that loads the live site (`server.url` in `capacitor.config.ts`), so screens ship with every Vercel deploy but native code (plugins, permissions, URL scheme, sounds) ships only with a store update. Consequences:
+- Run `npm run cap:sync` after changing plugins or `capacitor.config.ts`; it regenerates ignored files the native builds need.
+- Web code must guard every native call (`Capacitor.isNativePlatform()` / `isPluginAvailable()`), because the same bundle runs in browsers and in older installed app builds.
+- Stay on Capacitor 8 (`@^8` for all plugins); Capacitor 9 needs Node 24.
+- Android command-line builds need JDK 21 (Gradle 8.14 cannot run on Android Studio's bundled JDK 25): `cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ANDROID_HOME=~/Library/Android/sdk sh ./gradlew assembleDebug`
+- App icon and splash come from `assets/` (`logo-mark.svg` is the vector source). `npm run cap:assets` re-renders them (needs Google Chrome) and regenerates every iOS/Android size; text and colors live in `scripts/make-app-assets.mjs`. Android 12+ uses `res/drawable/splash_icon.xml` and the `splash_*` colors instead of the splash image.
+- Release signing reads `android/keystore.properties` (not in git; see `android/keystore.properties.example`).
+- Push uses Firebase project `theway-ieum-cafe`. Its app config files are ignored by git (public repo) and the iOS build fails without them, so on a fresh clone download both:
+  - `npx firebase-tools apps:sdkconfig ANDROID 1:743385946948:android:0737fb9f94aa55ac815511 --project theway-ieum-cafe -o android/app/google-services.json`
+  - `npx firebase-tools apps:sdkconfig IOS 1:743385946948:ios:278fe615fd6484eb815511 --project theway-ieum-cafe -o ios/App/App/GoogleService-Info.plist`
+- Rollout plan and remaining phases: `docs/plans/261207-native-app.md`
+
 ## Architecture Overview
 
 ### Tech Stack
@@ -126,7 +138,7 @@ Required environment variables:
 **Supabase Client Initialization:**
 - Client uses Proxy pattern for lazy initialization (`app/lib/supabase.ts`)
 - Environment variables loaded from `window.__ENV` on client, `process.env` on server
-- PKCE flow enabled with `detectSessionInUrl: true`
+- PKCE flow with `detectSessionInUrl: false`; `/auth/callback` exchanges the code itself
 
 **OAuth Callback Flow:**
 1. User clicks login → Supabase redirects to Google/Kakao

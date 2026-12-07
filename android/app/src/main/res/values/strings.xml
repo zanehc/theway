@@ -4,4 +4,6 @@
     <string name="title_activity_main">이음카페</string>
     <string name="package_name">com.theway.cafe</string>
     <string name="custom_url_scheme">com.theway.cafe</string>
+    <!-- Must match the channel ids the web app creates and the server sends. -->
+    <string name="default_notification_channel_id" translatable="false">general</string>
 </resources>

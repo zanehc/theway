@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tint of the notification icon; the light-theme primary color token in app/tailwind.css. -->
+    <color name="notification_accent">#005FB8</color>
+    <!-- Splash screen: page background of the light theme and the main brand brown.
+         Keep in sync with scripts/make-app-assets.mjs; dark values are in values-night. -->
+    <color name="splash_background">#F8F8F8</color>
+    <color name="splash_mark">#9F5423</color>
+</resources>

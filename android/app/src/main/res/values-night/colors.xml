@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Splash screen in dark mode: dark page background and the lighter brand brown. -->
+    <color name="splash_background">#181818</color>
+    <color name="splash_mark">#C48A54</color>
+</resources>

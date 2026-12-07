@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon for push notifications: the church symbol mark from assets/logo-mark.svg.
+     Android only uses the alpha channel here, so it is a flat white shape, not the launcher icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="527.5"
+    android:viewportHeight="527.5">
+    <group android:translateY="98.93">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M 187.7 191.13 L 247.66 185.12 L 253.67 118.05 L 260.9 118.05 L 260.9 198.36 L 187.7 198.36 Z M 266.6 118.05 L 273.79 118.05 L 279.84 185.12 L 339.8 191.13 L 339.8 198.36 L 266.6 198.36 Z M 247.66 217.42 L 187.7 211.41 L 187.7 204.22 L 260.9 204.22 L 260.9 323.63 L 266.6 323.63 L 266.6 204.22 L 339.8 204.22 L 339.8 211.41 L 279.84 217.42 L 279.84 323.63 L 490.9 323.63 L 263.75 39.77 L 36.6 323.63 L 247.66 323.63 Z M 247.66 217.42" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M 25.04 317.62 L 502.46 317.62 L 263.75 19.3 Z M 527.5 329.65 L 0 329.65 L 263.75 0 Z M 527.5 329.65" />
+    </group>
+</vector>
