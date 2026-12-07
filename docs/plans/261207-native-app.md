@@ -20,6 +20,25 @@ P1에서 먼저 처리한 것
 - iOS 상단 겹침: `.app-container`에 `padding-top: env(safe-area-inset-top)`를, `GlobalToast`에 같은 여백을 넣었다(`app/tailwind.css`, `app/components/GlobalToast.tsx`). 시뮬레이터·에뮬레이터에서 확인했고 Android는 여백이 중복되지 않는다. 운영 반영은 배포 후.
 - 로컬 개발 서버로 앱을 띄우는 방법: `CAP_SERVER_URL`(`capacitor.config.ts` 상단 주석).
 
+P1~P3 코드 (커밋 `0d02a2f`, 웹 배포로 반영)
+
+- 로그인: `app/lib/oauth.ts`가 6곳의 OAuth 호출을 대신한다. 앱에서는 시스템 브라우저로 열고 `com.theway.cafe://auth/callback`으로 돌아와 `NativeBridge`가 `/auth/callback`을 연다. iOS 앱에서만 Apple 로그인 버튼(`AppleSignInButton`).
+- 뒤로가기·상태바: `NativeBridge`(모달 닫기 → 뒤로 → 홈에서 종료), 테마 변경 시 `syncStatusBar`.
+- 푸시: `device_tokens` 테이블(운영 DB에 적용 완료), `/api/device-token`, `useNativePush`. 발송은 `app/lib/push.ts`의 `sendPush` 하나로 모았다(웹 푸시 + FCM). 새 주문·고객 취소는 봉사자에게 `new_order` 채널(알림음, iOS Time Sensitive). 로그아웃 시 토큰 해제, 앱 안에서는 웹 푸시를 등록하지 않는다.
+- 탈퇴: 마이페이지 맨 아래 "회원 탈퇴" → `/api/account-delete`. 주문은 '탈퇴회원'으로 익명화, 나머지는 외래키 CASCADE로 삭제. 마지막 관리자는 막는다.
+- 공개 페이지: `/privacy`, `/terms`, `/account-deletion`(문구는 `app/lib/legal.ts`). 쓰지 않는 위치정보 동의는 회원가입에서 뺐다.
+- 홈 탭: 캘린더 .ics는 앱에서 공유 시트로, 계좌 복사는 Clipboard 플러그인으로.
+- 비밀번호 재설정: `token_hash`, PKCE `code`, 예전 토큰을 모두 받는다.
+
+출시 전에 사람이 해야 하는 것 (콘솔 작업, 남은 순서대로)
+
+1. Supabase 대시보드 → Authentication → URL Configuration → Redirect URLs에 `com.theway.cafe://auth/callback` 추가. 없으면 앱에서 구글·카카오 로그인이 웹사이트로 돌아간다.
+2. Supabase → Authentication → Providers → Apple 켜기, Client IDs에 `com.theway.cafe`. 없으면 iOS Apple 로그인이 실패한다.
+3. (권장) Supabase → Email Templates → Reset Password 링크를 `{{ .SiteURL }}/auth/reset-password?token_hash={{ .TokenHash }}&type=recovery`로. 앱에서 요청한 재설정 메일을 외부 브라우저에서 열어도 동작한다.
+4. Firebase 서비스 계정 키(JSON)를 만들어 Vercel 환경변수 `FIREBASE_SERVICE_ACCOUNT`에 넣고 재배포. 없으면 앱 푸시가 발송되지 않는다(웹 푸시는 그대로).
+5. APNs 인증 키(.p8) → Firebase 업로드(위 P0 항목). 없으면 iPhone 앱 푸시가 오지 않는다.
+6. `app/lib/legal.ts`의 `PRIVACY_OFFICER` 연락처를 실제 연락 가능한 값으로.
+
 확인하며 알게 된 것
 
 - iOS에서 화면 상단이 상태바·다이내믹 아일랜드와 겹친다(P1의 안전 영역 작업 대상). Android는 Capacitor가 여백을 처리해 겹치지 않는다.
