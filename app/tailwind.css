@@ -197,10 +197,15 @@ body {
 
 body {
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .app-container {
   min-height: 100vh;
+  min-height: 100dvh;
+  /* viewport-fit=cover (root.tsx) lets the page run under the iPhone status bar / Dynamic Island
+     in the native app, so keep every page's content below it. Zero in ordinary browsers. */
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .main-content {

@@ -43,7 +43,7 @@ export function GlobalToast() {
     };
 
     return (
-      <div className="fixed left-4 right-4 top-4 z-[99999] space-y-2 sm:left-auto sm:w-full sm:max-w-sm" role="status" aria-live="polite">
+      <div className="fixed left-4 right-4 top-[calc(1rem+env(safe-area-inset-top,0px))] z-[99999] space-y-2 sm:left-auto sm:w-full sm:max-w-sm" role="status" aria-live="polite">
         {/* 전체 닫기 버튼 (토스트가 2개 이상일 때만 표시) */}
         {toasts.length > 1 && (
           <div className="flex justify-end">
