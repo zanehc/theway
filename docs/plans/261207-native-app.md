@@ -39,6 +39,12 @@ P1~P3 코드 (커밋 `0d02a2f`, 웹 배포로 반영)
 5. APNs 인증 키(.p8) → Firebase 업로드(위 P0 항목). 없으면 iPhone 앱 푸시가 오지 않는다.
 6. `app/lib/legal.ts`의 `PRIVACY_OFFICER` 연락처를 실제 연락 가능한 값으로.
 
+콘솔 작업 진행 (2026-12-07)
+
+- Vercel `FIREBASE_SERVICE_ACCOUNT`(Production) 등록 후 재배포 완료. 서비스 계정 `firebase-adminsdk-fbsvc@theway-ieum-cafe`, 키는 Vercel에만 저장.
+- APNs 키 생성: Key ID `N2J7NTD43B`("Ieum Cafe APNs", Sandbox & Production, 팀 `H5WZ94S364`). .p8 파일은 다시 받을 수 없으므로 안전한 곳에 백업. Firebase 업로드는 프로젝트 소유 Google 계정으로 해야 한다.
+- App Store Connect 앱 생성: "이음카페", Apple ID `6843975332`, SKU `theway-ieum-cafe`. 빌드 1.0(1) 업로드 완료.
+
 확인하며 알게 된 것
 
 - iOS에서 화면 상단이 상태바·다이내믹 아일랜드와 겹친다(P1의 안전 영역 작업 대상). Android는 Capacitor가 여백을 처리해 겹치지 않는다.
