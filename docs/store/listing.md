@@ -1,6 +1,12 @@
 # 스토어 등록정보 (App Store Connect · Play Console)
 
-콘솔에 그대로 붙여 넣을 문구와 답변. 스크린샷은 `assets/store/`.
+콘솔에 그대로 붙여 넣을 문구와 답변.
+
+이미지는 `assets/store/`에 있다. 스크린샷은 운영 사이트를 헤드리스 Chrome으로 찍었다(CSS 뷰포트 × 3배).
+- `ios-6.9/` 1320×2868 (440×956), `ios-6.3/` 1206×2622 (402×874): App Store Connect의 iPhone 칸은 1206×2622를 받는다.
+- `android/` 1080×1920 (360×640, 9:16)
+- `graphics/play-icon-512.png`, `graphics/play-feature-1024x500.png`
+- 순서: 홈, 새 주문, 로그인(기타), 새 주문(다크 모드)
 
 ## 공통
 
