@@ -44,6 +44,11 @@ P1~P3 코드 (커밋 `0d02a2f`, 웹 배포로 반영)
 - Vercel `FIREBASE_SERVICE_ACCOUNT`(Production) 등록 후 재배포 완료. 서비스 계정 `firebase-adminsdk-fbsvc@theway-ieum-cafe`, 키는 Vercel에만 저장.
 - APNs 키 생성: Key ID `N2J7NTD43B`("Ieum Cafe APNs", Sandbox & Production, 팀 `H5WZ94S364`). .p8 파일은 다시 받을 수 없으므로 안전한 곳에 백업. Firebase 업로드는 프로젝트 소유 Google 계정으로 해야 한다.
 - App Store Connect 앱 생성: "이음카페", Apple ID `6843975332`, SKU `theway-ieum-cafe`. 빌드 1.0(1) 업로드 완료.
+- Supabase: 리다이렉트 URL, Apple 제공자(`com.theway.cafe`), 한국어 재설정 메일 템플릿(`token_hash`) 적용 완료.
+- Play Console 앱 생성: "이음카페", 앱 ID `4973402161136290323`, 개인 계정(개발자 `7571646459899644754`).
+  - 완료: 개인정보처리방침 URL, 광고 없음, 정부 앱 아님, 금융·건강 기능 없음, 광고 ID 미사용, 카테고리 식음료, 기본 스토어 등록정보(설명·아이콘·그래픽·스크린샷 4장), 내부 테스트 1(1.0) 게시.
+  - 데이터 보안은 임시 저장: 이름·이메일·사용자 ID·기타 정보(목장)·구매 내역 = 수집/필수/앱 기능(+계정 관리), 주문 요청사항 = 선택, 기기 ID(푸시 토큰) = 선택/앱 기능+개발자 커뮤니케이션, 공유 없음, 전송 암호화, 계정 삭제 URL `/account-deletion`. 타겟층 선언 뒤 제출한다.
+  - 남음: 로그인 세부정보(심사용 계정, 비밀번호는 운영자가 입력) → 타겟층 및 콘텐츠 → 콘텐츠 등급 → 데이터 보안 제출 → 스토어 연락처 이메일 → 비공개 테스트(테스터 12명, 14일) → 프로덕션 신청.
 
 확인하며 알게 된 것
 
