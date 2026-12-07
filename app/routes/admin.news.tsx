@@ -1,35 +1,10 @@
 import { json, type LoaderFunctionArgs, type ActionFunctionArgs } from "@remix-run/node";
 import { useLoaderData, useFetcher, useNavigate } from "@remix-run/react";
 import { useState, useEffect } from "react";
-import { createServerClient } from "@supabase/ssr";
+import { requireRole } from "~/lib/auth.server";
+import { submitWithAccessToken } from "~/lib/authClient";
 import { supabase as clientSupabase } from "~/lib/supabase";
-
-// 교회소식 기본 예시 구조 (2026.01.11 주보 기준)
-const YOUTH_SUMMER_RETREAT_EVENT = {
-  title: "청소년부 여름수련회",
-  date: "7/30(목) ~ 8/1(토)",
-  desc: "호서대학교 천안캠퍼스",
-};
-
-const DEFAULT_NEWS = {
-  registerNotice: "예수 그리스도 안에서 교회 등록을 원하시는 분은 예배 후 담임목사에게 말씀해 주세요.",
-  events: [
-    { title: "정기제직회", date: "1/11(주일) 오후 3시", desc: "" },
-    { title: "공동의회(사무처리회)", date: "1/18(주일) 2부 예배 직후", desc: "예배당" },
-    { title: "목장 방학", date: "1/11(주일)~1/31(토)", desc: "3주간 / 2월 1일 개강" },
-    { title: "'길 학교' 개강", date: "1/11, 18, 25일", desc: "주일 중식 직후 1:30~3:00 / 전교인 대상" },
-    YOUTH_SUMMER_RETREAT_EVENT,
-    { title: "결혼 - 김주은 ♥ 권가람", date: "1/17(토) 오전 11시", desc: "더화이트베이W홀 4층(서울 서초) / 김희환 장로-김연태 권사의 딸" },
-    { title: "결혼 - 오승현 ♥ 나윤희", date: "1/17(토) 오전 11시", desc: "남악 스카이웨딩컨벤션(남악) / 바나바 목장" }
-  ],
-  birthdays: [],
-  offeringAccounts: [
-    { bank: "국민", number: "359301-04-070463", owner: "길을여는교회" },
-    { bank: "국민", number: "897001-00-044203", owner: "길을여는교회 (구제/선교)" },
-    { bank: "국민", number: "897001-00-014048", owner: "길을여는교회 (건축)" }
-  ],
-  etc: "사역 팀원 모집: 신청서는 로비에 비치 되어 있습니다. (중보기도팀, 전도팀, 시설팀, 찬양팀, 새가족팀, 방송음향팀, 성가대, 아미키즈 & 예스키즈 목자)\n기부금영수증 발급신청서: 로비에 비치되어 있습니다."
-};
+import { DEFAULT_NEWS } from "~/lib/churchNews";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   // 클라이언트 사이드에서 인증을 처리하도록 기본 데이터만 반환
@@ -41,18 +16,10 @@ export async function action({ request }: ActionFunctionArgs) {
     const formData = await request.formData();
     const intent = formData.get('intent');
 
-    // 서버에서는 service role key를 사용하여 직접 DB 접근
-    const supabase = createServerClient(
-      process.env.SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      {
-        cookies: {
-          get: () => undefined,
-          set: () => {},
-          remove: () => {},
-        },
-      }
-    );
+    // 교회소식 수정·삭제는 관리자만 가능
+    const auth = await requireRole(request, ['admin'], formData.get('accessToken'));
+    if (!auth.ok) return json({ success: false, error: auth.message }, { status: auth.status });
+    const supabase = auth.db;
 
     if (intent === 'delete') {
       // id가 'singleton'인 데이터를 삭제합니다.
@@ -98,6 +65,7 @@ export default function AdminNewsPage() {
   const [form, setForm] = useState(news);
   const [preview, setPreview] = useState(news);
   const [showSuccessMessage, setShowSuccessMessage] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [user, setUser] = useState<any>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -123,7 +91,6 @@ export default function AdminNewsPage() {
           .single();
         
         if (userError || userData?.role !== 'admin') {
-          alert('관리자만 접근할 수 있습니다.');
           navigate('/other');
           return;
         }
@@ -161,8 +128,11 @@ export default function AdminNewsPage() {
     if (fetcher.state === 'idle' && fetcher.data) {
       const data = fetcher.data as { success?: boolean; error?: string };
       if (data.success) {
+        setSaveError(null);
         setShowSuccessMessage(true);
         setTimeout(() => setShowSuccessMessage(false), 3000); // 3초 후 자동 숨김
+      } else {
+        setSaveError(data.error || '저장에 실패했습니다. 잠시 후 다시 시도해 주세요.');
       }
     }
   }, [fetcher.state, fetcher.data]);
@@ -170,7 +140,7 @@ export default function AdminNewsPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-canvas flex items-center justify-center">
-        <div className="bg-white rounded-2xl p-6 flex items-center gap-3">
+        <div className="bg-canvas rounded-2xl p-6 flex items-center gap-3 text-ink" role="status">
           <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
           <span>권한 확인 중...</span>
         </div>
@@ -186,7 +156,7 @@ export default function AdminNewsPage() {
     <div className="min-h-screen bg-canvas py-10 px-4 flex flex-col items-center">
       {/* 성공 메시지 팝업 */}
       {showSuccessMessage && (
-        <div className="fixed top-4 right-4 bg-green-500 text-white px-6 py-3 rounded-2xl  z-50 animate-fade-in">
+        <div className="fixed top-4 right-4 bg-success text-white px-6 py-3 rounded-2xl  z-50 animate-fade-in">
           <div className="flex items-center gap-2">
             <span className="text-xl">✓</span>
             <span>저장이 완료되었습니다!</span>
@@ -194,24 +164,30 @@ export default function AdminNewsPage() {
         </div>
       )}
 
+      {saveError && (
+        <div role="alert" className="fixed left-4 right-4 top-4 z-50 mx-auto max-w-md rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
+          {saveError}
+        </div>
+      )}
+
       {/* 로딩 오버레이 */}
       {fetcher.state === 'submitting' && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl p-6 flex items-center gap-3">
+          <div className="bg-canvas rounded-2xl p-6 flex items-center gap-3 text-ink" role="status">
             <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
             <span>저장 중...</span>
           </div>
         </div>
       )}
 
-      <div className="w-full max-w-2xl bg-white rounded-2xl  p-6 mb-8">
+      <div className="w-full max-w-2xl bg-canvas rounded-2xl  p-6 mb-8">
         <h1 className="text-2xl font-bold text-ink mb-6 text-center">교회소식 관리</h1>
-        <fetcher.Form method="post" className="space-y-6">
+        <fetcher.Form method="post" onSubmit={submitWithAccessToken(fetcher)} className="space-y-6">
           {/* 등록안내 */}
           <div>
             <label className="block text-sm font-bold text-body mb-2">등록안내</label>
             <textarea
-              className="w-full border rounded-2xl p-2"
+              className="w-full rounded-lg border border-hairline bg-field px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
               rows={2}
               value={form.registerNotice}
               onChange={e => setForm({ ...form, registerNotice: e.target.value })}
@@ -222,12 +198,12 @@ export default function AdminNewsPage() {
           <div>
             <label className="block text-sm font-bold text-body mb-2">행사/캠프 일정</label>
             {form.events.map((ev: any, idx: number) => (
-              <div key={idx} className="mb-4 border rounded-2xl p-3 bg-surface-soft">
+              <div key={idx} className="mb-4 rounded-2xl border border-hairline bg-surface-soft p-3">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mb-2">
                   <div className="flex flex-col">
                     <label className="text-xs text-mute mb-1">행사명</label>
                     <input
-                      className="border rounded p-1 flex-1"
+                      className="w-full rounded-lg border border-hairline bg-field px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                       value={ev.title}
                       onChange={e => {
                         const events = [...form.events];
@@ -242,7 +218,7 @@ export default function AdminNewsPage() {
                   <div className="flex flex-col">
                     <label className="text-xs text-mute mb-1">일정</label>
                     <input
-                      className="border rounded p-1 w-full"
+                      className="w-full rounded-lg border border-hairline bg-field px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                       value={ev.date}
                       onChange={e => {
                         const events = [...form.events];
@@ -255,7 +231,7 @@ export default function AdminNewsPage() {
                   <div className="flex flex-col">
                     <label className="text-xs text-mute mb-1">행사내용</label>
                     <input
-                      className="border rounded p-1 w-full"
+                      className="w-full rounded-lg border border-hairline bg-field px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                       value={ev.desc}
                       onChange={e => {
                         const events = [...form.events];
@@ -267,7 +243,7 @@ export default function AdminNewsPage() {
                   </div>
                 </div>
                 <div className="flex justify-end mt-2">
-                  <button type="button" className="text-red-500 text-sm" onClick={() => {
+                  <button type="button" className="min-h-10 rounded-lg border border-red-200 bg-red-50 px-4 text-sm font-bold text-red-700 hover:bg-red-100" onClick={() => {
                     const events = form.events.filter((_: any, i: number) => i !== idx);
                     setForm({ ...form, events });
                   }}>삭제</button>
@@ -277,7 +253,7 @@ export default function AdminNewsPage() {
             <div className="flex justify-center mt-4">
               <button 
                 type="button" 
-                className="bg-blue-500 hover:bg-blue-600 text-white rounded-2xl px-6 py-3 font-semibold transition-colors flex items-center gap-2" 
+                className="bg-primary hover:bg-primary-pressed text-white rounded-2xl px-6 py-3 font-semibold transition-colors flex items-center gap-2" 
                 onClick={() => setForm({ ...form, events: [...form.events, { title: '', date: '', desc: '' }] })}
               >
                 <span className="text-xl">+</span>
@@ -289,12 +265,12 @@ export default function AdminNewsPage() {
           <div>
             <label className="block text-sm font-bold text-body mb-2">생일자</label>
             {form.birthdays.map((b: any, idx: number) => (
-              <div key={idx} className="mb-4 border rounded-2xl p-3 bg-surface-soft">
+              <div key={idx} className="mb-4 rounded-2xl border border-hairline bg-surface-soft p-3">
                 <div className="grid grid-cols-2 gap-2">
                   <div className="flex flex-col">
                     <label className="text-xs text-mute mb-1">성명</label>
                     <input
-                      className="border rounded p-1 w-full"
+                      className="w-full rounded-lg border border-hairline bg-field px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                       value={b.name}
                       onChange={e => {
                         const birthdays = [...form.birthdays];
@@ -307,7 +283,7 @@ export default function AdminNewsPage() {
                   <div className="flex flex-col">
                     <label className="text-xs text-mute mb-1">일자</label>
                     <input
-                      className="border rounded p-1 w-full"
+                      className="w-full rounded-lg border border-hairline bg-field px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                       value={b.date}
                       onChange={e => {
                         const birthdays = [...form.birthdays];
@@ -319,7 +295,7 @@ export default function AdminNewsPage() {
                   </div>
                 </div>
                 <div className="flex justify-end mt-2">
-                  <button type="button" className="text-red-500 text-sm" onClick={() => {
+                  <button type="button" className="min-h-10 rounded-lg border border-red-200 bg-red-50 px-4 text-sm font-bold text-red-700 hover:bg-red-100" onClick={() => {
                     const birthdays = form.birthdays.filter((_: any, i: number) => i !== idx);
                     setForm({ ...form, birthdays });
                   }}>삭제</button>
@@ -329,7 +305,7 @@ export default function AdminNewsPage() {
             <div className="flex justify-center mt-4">
               <button 
                 type="button" 
-                className="bg-blue-500 hover:bg-blue-600 text-white rounded-2xl px-6 py-3 font-semibold transition-colors flex items-center gap-2" 
+                className="bg-primary hover:bg-primary-pressed text-white rounded-2xl px-6 py-3 font-semibold transition-colors flex items-center gap-2" 
                 onClick={() => setForm({ ...form, birthdays: [...form.birthdays, { name: '', date: '' }] })}
               >
                 <span className="text-xl">+</span>
@@ -341,12 +317,12 @@ export default function AdminNewsPage() {
           <div>
             <label className="block text-sm font-bold text-body mb-2">헌금계좌</label>
             {form.offeringAccounts.map((acc: any, idx: number) => (
-              <div key={idx} className="mb-4 border rounded-2xl p-3 bg-surface-soft">
+              <div key={idx} className="mb-4 rounded-2xl border border-hairline bg-surface-soft p-3">
                 <div className="flex flex-col gap-2 mb-2">
                   <div className="flex flex-col">
                     <label className="text-xs text-mute mb-1">계좌번호</label>
                     <input
-                      className="border rounded p-1 w-full"
+                      className="w-full rounded-lg border border-hairline bg-field px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                       value={acc.number}
                       onChange={e => {
                         const offeringAccounts = [...form.offeringAccounts];
@@ -361,7 +337,7 @@ export default function AdminNewsPage() {
                   <div className="flex flex-col">
                     <label className="text-xs text-mute mb-1">은행명</label>
                     <input
-                      className="border rounded p-1 w-full"
+                      className="w-full rounded-lg border border-hairline bg-field px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                       value={acc.bank}
                       onChange={e => {
                         const offeringAccounts = [...form.offeringAccounts];
@@ -374,7 +350,7 @@ export default function AdminNewsPage() {
                   <div className="flex flex-col">
                     <label className="text-xs text-mute mb-1">계좌명</label>
                     <input
-                      className="border rounded p-1 w-full"
+                      className="w-full rounded-lg border border-hairline bg-field px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                       value={acc.owner}
                       onChange={e => {
                         const offeringAccounts = [...form.offeringAccounts];
@@ -386,7 +362,7 @@ export default function AdminNewsPage() {
                   </div>
                 </div>
                 <div className="flex justify-end mt-2">
-                  <button type="button" className="text-red-500 text-sm" onClick={() => {
+                  <button type="button" className="min-h-10 rounded-lg border border-red-200 bg-red-50 px-4 text-sm font-bold text-red-700 hover:bg-red-100" onClick={() => {
                     const offeringAccounts = form.offeringAccounts.filter((_: any, i: number) => i !== idx);
                     setForm({ ...form, offeringAccounts });
                   }}>삭제</button>
@@ -396,7 +372,7 @@ export default function AdminNewsPage() {
             <div className="flex justify-center mt-4">
               <button 
                 type="button" 
-                className="bg-blue-500 hover:bg-blue-600 text-white rounded-2xl px-6 py-3 font-semibold transition-colors flex items-center gap-2" 
+                className="bg-primary hover:bg-primary-pressed text-white rounded-2xl px-6 py-3 font-semibold transition-colors flex items-center gap-2" 
                 onClick={() => setForm({ ...form, offeringAccounts: [...form.offeringAccounts, { bank: '', number: '', owner: '' }] })}
               >
                 <span className="text-xl">+</span>
@@ -408,7 +384,7 @@ export default function AdminNewsPage() {
           <div>
             <label className="block text-sm font-bold text-body mb-2">기타 공지</label>
             <textarea
-              className="w-full border rounded-2xl p-2"
+              className="w-full rounded-lg border border-hairline bg-field px-3 py-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
               rows={2}
               value={form.etc}
               onChange={e => setForm({ ...form, etc: e.target.value })}
@@ -422,7 +398,7 @@ export default function AdminNewsPage() {
             disabled={fetcher.state === 'submitting'}
             className={`w-full py-3 px-4 rounded-2xl font-bold transition-colors ${
               fetcher.state === 'submitting' 
-                ? 'bg-ash cursor-not-allowed' 
+                ? 'cursor-not-allowed bg-secondary-bg text-ash' 
                 : 'bg-primary text-white hover:bg-primary-pressed'
             }`}
           >
@@ -431,7 +407,7 @@ export default function AdminNewsPage() {
         </fetcher.Form>
       </div>
       {/* 미리보기 */}
-      <div className="w-full max-w-2xl bg-white rounded-2xl shadow p-6">
+      <div className="w-full max-w-2xl bg-canvas rounded-2xl shadow p-6">
         <h2 className="text-xl font-bold text-body mb-4">교회소식 미리보기</h2>
         <div className="border-b pb-2 mb-2">
           <span className="font-bold text-body">등록안내</span>

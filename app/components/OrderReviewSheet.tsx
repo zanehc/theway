@@ -1,5 +1,6 @@
 import type { Menu, Coupon } from "~/types";
 import type { ReactNode } from "react";
+import { useDialog } from "~/hooks/useDialog";
 
 export type ItemOptions = {
   strength?: "light";
@@ -35,6 +36,8 @@ type Props = {
 };
 
 const isCoffee = (category: string) => category === "ice coffee" || category === "hot coffee";
+// 따뜻한 커피에는 얼음 옵션을 보여주지 않는다.
+const hasIce = (category: string) => category === "ice coffee";
 const isTea = (category: string) => category === "tea";
 
 function OptionButton({
@@ -50,9 +53,9 @@ function OptionButton({
     <button
       type="button"
       onClick={onClick}
-      className={`h-9 rounded-xl border px-3 text-xs font-black transition-colors ${
+      className={`h-10 rounded-xl border px-3 text-xs font-black transition-colors ${
         active
-          ? "border-ink bg-ink text-white"
+          ? "border-primary bg-primary text-white"
           : "border-hairline-soft bg-canvas text-body hover:border-ash"
       }`}
     >
@@ -69,7 +72,7 @@ function LightToggle({ checked, onChange }: { checked: boolean; onChange: () => 
       aria-checked={checked}
       onClick={onChange}
       className={`flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors ${
-        checked ? "justify-end bg-blue-500" : "justify-start bg-stone"
+        checked ? "justify-end bg-primary" : "justify-start bg-stone"
       }`}
     >
       <span className="h-6 w-6 rounded-full bg-white shadow" />
@@ -95,6 +98,8 @@ export default function OrderReviewSheet({
   selectedCouponId = "",
   onSelectCoupon,
 }: Props) {
+  const dialogProps = useDialog(isOpen, isSubmitting ? undefined : onClose);
+
   if (!isOpen) return null;
 
   const totalAmount = cart.reduce((sum, item) => sum + item.total_price, 0);
@@ -129,10 +134,14 @@ export default function OrderReviewSheet({
 
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-      <div className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-t-[28px] bg-white shadow-2xl sm:max-w-2xl sm:rounded-[28px]">
+      <div
+        {...dialogProps}
+        aria-labelledby="order-review-title"
+        className="flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-t-[28px] bg-canvas shadow-2xl focus:outline-none sm:max-w-2xl sm:rounded-[28px]"
+      >
         <div className="flex shrink-0 items-center justify-between border-b border-hairline px-5 py-4 sm:px-6">
           <div>
-            <h2 className="text-xl font-black text-ink">주문 확인</h2>
+            <h2 id="order-review-title" className="text-xl font-black text-ink">주문 확인</h2>
             <p className="mt-0.5 text-xs font-bold text-mute">
               {customerName}{churchGroup ? ` · ${churchGroup}` : ""}
             </p>
@@ -142,7 +151,7 @@ export default function OrderReviewSheet({
             onClick={onClose}
             disabled={isSubmitting}
             aria-label="주문 확인 닫기"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-soft text-xl font-black text-mute hover:bg-secondary-bg hover:text-ink disabled:opacity-50"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-soft text-xl font-black text-mute hover:bg-secondary-bg hover:text-ink disabled:opacity-50"
           >
             ×
           </button>
@@ -158,7 +167,7 @@ export default function OrderReviewSheet({
                   <select
                     value={selectedCouponId}
                     onChange={(event) => onSelectCoupon(event.target.value)}
-                    className="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm font-bold text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+                    className="h-11 w-full rounded-xl border border-hairline bg-canvas px-4 text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer sm:text-sm"
                   >
                     <option value="">쿠폰 미사용</option>
                     {coupons.map((c) => (
@@ -193,17 +202,17 @@ export default function OrderReviewSheet({
 
             {hasDiscount && selectedCoupon && (
               <div className="mt-2 flex items-center justify-between rounded-xl bg-primary/10 px-3 py-2">
-                <span className="text-xs font-black text-primary">
+                <span className="text-xs font-black text-link">
                   쿠폰 {selectedCoupon.discount_percent}% 적용
                 </span>
-                <span className="text-xs font-black text-primary">
+                <span className="text-xs font-black text-link">
                   -₩{discountAmount.toLocaleString()} 할인
                 </span>
               </div>
             )}
 
             <div className="mt-3 rounded-2xl border border-primary/20 bg-canvas px-4 py-3">
-              <div className="text-xs font-black text-primary">입금 계좌</div>
+              <div className="text-xs font-black text-link">입금 계좌</div>
               <div className="mt-1 text-sm font-black text-ink">카카오뱅크 3333-29-6621229</div>
               <div className="mt-0.5 text-xs font-bold text-mute">예금주: Cafe 이음 (편도영)</div>
             </div>
@@ -223,7 +232,7 @@ export default function OrderReviewSheet({
                     <button
                       type="button"
                       onClick={() => onUpdateQuantity(item.menu.id, item.quantity - 1)}
-                      className="flex h-8 w-8 items-center justify-center rounded-full bg-canvas text-sm font-black text-body hover:bg-secondary-bg"
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-canvas text-base font-black text-body hover:bg-secondary-bg"
                       aria-label={`${item.menu.name} 수량 줄이기`}
                     >
                       -
@@ -232,7 +241,7 @@ export default function OrderReviewSheet({
                     <button
                       type="button"
                       onClick={() => onUpdateQuantity(item.menu.id, item.quantity + 1)}
-                      className="flex h-8 w-8 items-center justify-center rounded-full bg-canvas text-sm font-black text-body hover:bg-secondary-bg"
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-canvas text-base font-black text-body hover:bg-secondary-bg"
                       aria-label={`${item.menu.name} 수량 늘리기`}
                     >
                       +
@@ -293,14 +302,16 @@ export default function OrderReviewSheet({
                               <OptionButton active={cupOptions.water === "less"} onClick={() => setWater(item, index, "less")}>적게</OptionButton>
                             </div>
                           </div>
-                          <div>
-                            <div className="mb-2 text-sm font-black text-body">얼음</div>
-                            <div className="grid grid-cols-3 gap-2">
-                              <OptionButton active={!cupOptions.ice} onClick={() => setIce(item, index, undefined)}>보통</OptionButton>
-                              <OptionButton active={cupOptions.ice === "more"} onClick={() => setIce(item, index, "more")}>많게</OptionButton>
-                              <OptionButton active={cupOptions.ice === "less"} onClick={() => setIce(item, index, "less")}>적게</OptionButton>
+                          {hasIce(item.menu.category) && (
+                            <div>
+                              <div className="mb-2 text-sm font-black text-body">얼음</div>
+                              <div className="grid grid-cols-3 gap-2">
+                                <OptionButton active={!cupOptions.ice} onClick={() => setIce(item, index, undefined)}>보통</OptionButton>
+                                <OptionButton active={cupOptions.ice === "more"} onClick={() => setIce(item, index, "more")}>많게</OptionButton>
+                                <OptionButton active={cupOptions.ice === "less"} onClick={() => setIce(item, index, "less")}>적게</OptionButton>
+                              </div>
                             </div>
-                          </div>
+                          )}
                         </div>
                       );
                     })}
@@ -316,13 +327,13 @@ export default function OrderReviewSheet({
               value={notes}
               onChange={(event) => onNotesChange(event.target.value)}
               rows={3}
-              className="w-full resize-none rounded-2xl border border-hairline bg-surface-soft px-4 py-3 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+              className="w-full resize-none rounded-2xl border border-hairline bg-surface-soft px-4 py-3 text-base font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer sm:text-sm"
               placeholder="전체 주문 요청사항"
             />
           </div>
         </div>
 
-        <div className="shrink-0 border-t border-hairline bg-white px-5 py-4 sm:px-6">
+        <div className="shrink-0 border-t border-hairline bg-canvas px-5 py-4 sm:px-6">
           <button
             type="button"
             onClick={onSubmit}

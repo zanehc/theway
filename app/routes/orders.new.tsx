@@ -1,12 +1,14 @@
 import type { LoaderFunctionArgs, ActionFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
-import { useLoaderData, useFetcher, useOutletContext, useNavigation } from "@remix-run/react";
+import { useLoaderData, useFetcher, useNavigate, useOutletContext, useNavigation } from "@remix-run/react";
 import { useState, useEffect, useRef } from "react";
 import { getMenus, createOrder, OrderCreationError, getCouponById, redeemCoupon } from "~/lib/database";
 
 import type { Menu, Coupon } from "~/types";
 import { createServerSupabaseClient, supabase } from "~/lib/supabase";
 import { MenuListSkeleton } from "~/components/LoadingSkeleton";
+import { getAccessToken } from "~/lib/authClient";
+import { useNotifications } from "~/contexts/NotificationContext";
 import OrderReviewSheet, { type ItemOptions, type ReviewCartItem } from "~/components/OrderReviewSheet";
 
 // 메뉴 데이터 캐시 (메뉴는 자주 변경되지 않으므로 더 긴 캐시 시간)
@@ -355,16 +357,11 @@ export async function action({ request }: ActionFunctionArgs) {
       return json({ success: true, orderId: result.id });
     } catch (error) {
       console.error('Create order error:', error);
-      if (error instanceof OrderCreationError) {
-        return json({
-          error: `주문 생성에 실패했습니다. (${error.message})`,
-          step: error.step,
-        }, { status: 400 });
-      }
-      if (error instanceof Error) {
-        return json({ error: `주문 생성에 실패했습니다. (${error.message})` }, { status: 400 });
-      }
-      return json({ error: '주문 생성에 실패했습니다.' }, { status: 400 });
+      // DB 오류 원문은 위 서버 로그에만 남기고 화면에는 내보내지 않는다.
+      return json({
+        error: '주문 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+        step: error instanceof OrderCreationError ? error.step : undefined,
+      }, { status: 400 });
     }
   }
 
@@ -559,8 +556,10 @@ function groupOrderItemsForCart(items: any[], menus: Menu[]): CartItem[] {
 export default function NewOrder() {
   const { menus: loadedMenus } = useLoaderData<typeof loader>();
   const menus = loadedMenus as unknown as Menu[];
-  const outletContext = useOutletContext<{ user: any; userRole: string | null; userProfile?: { name: string; church_group: string } | null }>();
+  const outletContext = useOutletContext<{ user: any; userRole: string | null; userProfile?: { name: string; church_group: string } | null; authChecked?: boolean }>();
   const navigation = useNavigation();
+  const navigate = useNavigate();
+  const { addToast } = useNotifications();
   const fetcher = useFetcher();
   const [cart, setCart] = useState<CartItem[]>([]);
   const [customerName, setCustomerName] = useState('');
@@ -574,7 +573,10 @@ export default function NewOrder() {
   const accessTokenRef = useRef<string | null>(null);
 
   // 주문 제출 상태 확인
-  const isSubmitting = fetcher.state === 'submitting';
+  // fetcher 가 idle 로 돌아오기 전(세션 확인 중 포함)에는 다시 제출하지 못하게 막는다.
+  const submitLockRef = useRef(false);
+  const [isPreparingSubmit, setIsPreparingSubmit] = useState(false);
+  const isSubmitting = fetcher.state !== 'idle' || isPreparingSubmit;
   const actionData = fetcher.data as { error?: string; success?: boolean; orderId?: string; updated?: boolean } | undefined;
 
   const broadcastEditState = (state: 'start' | 'end') => {
@@ -665,18 +667,8 @@ export default function NewOrder() {
         setCustomerName(reorder.customerName || '');
         setChurchGroup(reorder.churchGroup || '');
         setNotes(reorder.notes || '');
-        // 메뉴 id로 메뉴 객체 매칭
         if (Array.isArray(reorder.items)) {
-          const cartItems = reorder.items.map((item: any) => {
-            const menu = menus.find((m: any) => m.id === item.menu_id);
-            if (!menu) return null;
-            return {
-              menu,
-              quantity: item.quantity,
-              total_price: item.total_price,
-            };
-          }).filter(Boolean);
-          setCart(cartItems);
+          setCart(groupOrderItemsForCart(reorder.items, menus));
         }
       } catch (e) { /* 무시 */ }
       localStorage.removeItem('reorder');
@@ -688,17 +680,8 @@ export default function NewOrder() {
       try {
         const quickOrderItems = JSON.parse(quickOrderRaw);
         if (Array.isArray(quickOrderItems)) {
-          const cartItems = quickOrderItems.map((item: any) => {
-            const menu = menus.find((m: any) => m.id === item.menu_id);
-            if (!menu) return null;
-            const unitPrice = item.unit_price ?? item.price ?? menu.price;
-            return {
-              menu,
-              quantity: item.quantity,
-              total_price: item.quantity * unitPrice,
-            };
-          }).filter((item): item is CartItem => item !== null);
-          setCart(cartItems);
+          // 주문은 잔 단위(quantity 1) 행으로 저장되므로 같은 메뉴끼리 합치고 옵션(notes)도 살린다.
+          setCart(groupOrderItemsForCart(quickOrderItems, menus));
         }
       } catch (e) { /* 무시 */ }
       localStorage.removeItem('quickOrderItems');
@@ -768,22 +751,28 @@ export default function NewOrder() {
     };
   }, [editingOrder?.id]);
 
-  // 주문 생성 결과 처리
+  // 주문 생성/수정 결과 처리
   useEffect(() => {
-    if (actionData?.error) {
-      alert(actionData.error);
-    } else if (actionData?.success) {
-      console.log('✅ Order created successfully, redirecting to home...');
+    // 요청이 끝나면(성공·실패·네트워크 오류 모두) 다시 제출할 수 있게 잠금을 푼다.
+    if (fetcher.state === 'idle') submitLockRef.current = false;
+  }, [fetcher.state]);
+
+  useEffect(() => {
+    if (!actionData) return;
+
+    if (actionData.error) {
+      addToast(actionData.error, 'error');
+      return;
+    }
+    if (actionData.success) {
+      submitLockRef.current = true; // 이동하는 동안 같은 주문이 또 들어가지 않게 유지
       if (actionData.updated) {
         broadcastEditState('end');
         sendEditStateToServer('end', { keepalive: true });
-        alert('주문이 수정되었습니다!');
-        window.location.href = '/orders/history';
-        return;
       }
-      alert('주문이 성공적으로 생성되었습니다!');
-      // 주문 완료 후 홈탭으로 이동
-      window.location.href = '/';
+      addToast(actionData.updated ? '주문이 수정되었습니다.' : '주문이 접수되었습니다. 진행 상황은 여기서 확인하세요.', 'success');
+      // 방금 넣은 주문의 상태를 바로 볼 수 있도록 주문내역으로 이동
+      navigate('/orders/history');
     }
   }, [actionData]);
 
@@ -868,45 +857,40 @@ export default function NewOrder() {
     ));
   };
 
-  const openReview = () => {
+  const user = outletContext?.user;
+  const hasProfile = Boolean(customerName.trim() && churchGroup.trim());
+
+  // 주문 버튼이 왜 안 눌리는지 버튼 자체가 말해 주도록 한다.
+  const orderButton: { label: string; disabled: boolean; onClick: () => void } = (() => {
+    if (isSubmitting) {
+      return { label: editingOrder ? '수정 중...' : '주문 처리 중...', disabled: true, onClick: () => {} };
+    }
+    if (outletContext?.authChecked && !user) {
+      return { label: '로그인하고 주문하기', disabled: false, onClick: () => navigate('/other') };
+    }
+    if (user && outletContext?.userProfile && !hasProfile) {
+      return { label: '이름·목장 입력하고 주문하기', disabled: false, onClick: () => navigate('/mypage') };
+    }
     if (cart.length === 0) {
-      alert('주문 항목을 추가해주세요.');
-      return;
+      return { label: '메뉴를 담아주세요', disabled: true, onClick: () => {} };
     }
-    if (!customerName.trim()) {
-      alert('고객명을 입력해주세요.');
-      return;
-    }
-    if (!churchGroup.trim()) {
-      alert('소속 목장을 입력해주세요.');
-      return;
-    }
-    setShowReview(true);
-  };
+    return { label: editingOrder ? '수정 확인' : '주문보기', disabled: !hasProfile, onClick: () => setShowReview(true) };
+  })();
 
   const totalAmount = cart.reduce((sum, item) => sum + item.total_price, 0);
 
   const submitOrder = async () => {
-    if (!customerName.trim()) {
-      alert('고객명을 입력해주세요.');
-      return;
-    }
+    if (submitLockRef.current) return;
+    if (cart.length === 0 || !hasProfile) return;
 
-    if (!churchGroup.trim()) {
-      alert('소속 목장을 입력해주세요.');
-      return;
-    }
+    submitLockRef.current = true;
+    setIsPreparingSubmit(true);
 
-    if (cart.length === 0) {
-      alert('주문 항목을 추가해주세요.');
-      return;
-    }
-
-    const { data: { session } } = await supabase.auth.getSession();
-    const accessToken = session?.access_token || null;
-
+    const accessToken = await getAccessToken();
     if (!accessToken) {
-      alert('로그인 정보가 확인되지 않아 주문을 생성할 수 없습니다. 다시 로그인 해주세요.');
+      submitLockRef.current = false;
+      setIsPreparingSubmit(false);
+      addToast('로그인 정보가 확인되지 않습니다. 다시 로그인해 주세요.', 'error');
       return;
     }
 
@@ -936,11 +920,12 @@ export default function NewOrder() {
     formData.append('items', JSON.stringify(orderItems));
 
     fetcher.submit(formData, { method: 'post' });
+    setIsPreparingSubmit(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    openReview();
+    orderButton.onClick();
   };
 
   // Safari 호환성을 위한 안전한 네비게이션 상태 체크
@@ -966,7 +951,7 @@ export default function NewOrder() {
               <button
                 type="button"
                 onClick={() => removeFromCart(item.menu.id)}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-canvas text-base font-black text-mute transition-colors hover:bg-secondary-bg hover:text-ink"
+                className="-mr-1 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-canvas text-lg font-black text-mute transition-colors hover:bg-secondary-bg hover:text-ink"
                 aria-label={`${item.menu.name} 삭제`}
               >
                 ×
@@ -977,7 +962,7 @@ export default function NewOrder() {
                 <button
                   type="button"
                   onClick={() => updateQuantity(item.menu.id, item.quantity - 1)}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-card text-sm font-black text-body transition-colors hover:bg-secondary-bg"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-card text-base font-black text-body transition-colors hover:bg-secondary-bg"
                   aria-label={`${item.menu.name} 장바구니 수량 줄이기`}
                 >
                   -
@@ -992,12 +977,13 @@ export default function NewOrder() {
                     const clampedValue = Math.min(Math.max(value, 0), 99);
                     updateQuantity(item.menu.id, clampedValue);
                   }}
-                  className="h-7 w-9 rounded-full border-0 bg-transparent text-center text-xs font-black text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+                  aria-label={`${item.menu.name} 수량`}
+                  className="h-10 w-10 rounded-full border-0 bg-transparent text-center text-base font-black text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                 />
                 <button
                   type="button"
                   onClick={() => updateQuantity(item.menu.id, item.quantity + 1)}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-card text-sm font-black text-body transition-colors hover:bg-secondary-bg"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-card text-base font-black text-body transition-colors hover:bg-secondary-bg"
                   aria-label={`${item.menu.name} 장바구니 수량 늘리기`}
                 >
                   +
@@ -1086,6 +1072,8 @@ export default function NewOrder() {
                           tabIndex={0}
                           onClick={() => addToCart(menu)}
                           onKeyDown={(event) => {
+                            // 안쪽 버튼(담기, 수량)의 키 입력까지 가로채지 않는다.
+                            if (event.target !== event.currentTarget) return;
                             if (event.key === 'Enter' || event.key === ' ') {
                               event.preventDefault();
                               addToCart(menu);
@@ -1127,7 +1115,7 @@ export default function NewOrder() {
                               <button
                                 type="button"
                                 onClick={() => updateQuantity(menu.id, cartItem.quantity - 1)}
-                                className="flex h-8 w-8 items-center justify-center rounded-full bg-canvas text-sm font-black text-body transition-colors hover:bg-secondary-bg"
+                                className="flex h-10 w-10 items-center justify-center rounded-full bg-canvas text-base font-black text-body transition-colors hover:bg-secondary-bg"
                                 aria-label={`${menu.name} 수량 줄이기`}
                               >
                                 -
@@ -1136,7 +1124,7 @@ export default function NewOrder() {
                               <button
                                 type="button"
                                 onClick={() => updateQuantity(menu.id, cartItem.quantity + 1)}
-                                className="flex h-8 w-8 items-center justify-center rounded-full bg-canvas text-sm font-black text-body transition-colors hover:bg-secondary-bg"
+                                className="flex h-10 w-10 items-center justify-center rounded-full bg-canvas text-base font-black text-body transition-colors hover:bg-secondary-bg"
                                 aria-label={`${menu.name} 수량 늘리기`}
                               >
                                 +
@@ -1149,7 +1137,7 @@ export default function NewOrder() {
                                 event.stopPropagation();
                                 addToCart(menu);
                               }}
-                              className="h-10 shrink-0 rounded-2xl bg-surface-card px-4 text-sm font-black text-ink transition-colors hover:bg-secondary-bg"
+                              className="h-11 shrink-0 rounded-2xl bg-surface-card px-4 text-sm font-black text-ink transition-colors hover:bg-secondary-bg"
                             >
                               담기
                             </button>
@@ -1215,7 +1203,7 @@ export default function NewOrder() {
                     value={notes}
                     onChange={(event) => setNotes(event.target.value)}
                     rows={3}
-                    className="w-full resize-none rounded-2xl border border-hairline bg-surface-soft px-4 py-3 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+                    className="w-full resize-none rounded-2xl border border-hairline bg-surface-soft px-4 py-3 text-base font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer sm:text-sm"
                     placeholder="샷 추가, 얼음 적게 등 요청사항"
                   />
                 </div>
@@ -1227,11 +1215,11 @@ export default function NewOrder() {
 
                 <button
                   type="button"
-                  onClick={openReview}
-                  disabled={cart.length === 0 || !customerName.trim() || !churchGroup.trim() || isSubmitting}
+                  onClick={orderButton.onClick}
+                  disabled={orderButton.disabled}
                   className="h-14 w-full rounded-2xl bg-primary px-6 text-base font-black text-white transition-colors hover:bg-primary-pressed disabled:cursor-not-allowed disabled:bg-surface-card disabled:text-ash"
                 >
-                  {isSubmitting ? (editingOrder ? '수정 중...' : '주문 처리 중...') : `₩${totalAmount.toLocaleString()} ${editingOrder ? '수정 확인' : '주문보기'}`}
+                  {cart.length > 0 && !orderButton.disabled ? `₩${totalAmount.toLocaleString()} ` : ''}{orderButton.label}
                 </button>
               </fetcher.Form>
             </div>
@@ -1248,7 +1236,7 @@ export default function NewOrder() {
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               rows={3}
-              className="w-full resize-none rounded-2xl border border-hairline bg-surface-soft px-4 py-3 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+              className="w-full resize-none rounded-2xl border border-hairline bg-surface-soft px-4 py-3 text-base font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer sm:text-sm"
               placeholder="샷 추가, 얼음 적게 등 요청사항"
             />
           </div>
@@ -1282,11 +1270,11 @@ export default function NewOrder() {
             </div>
             <button
               type="button"
-              onClick={openReview}
-              disabled={cart.length === 0 || !customerName.trim() || !churchGroup.trim() || isSubmitting}
+              onClick={orderButton.onClick}
+              disabled={orderButton.disabled}
               className="h-12 flex-1 rounded-2xl bg-primary text-sm font-black text-white transition-colors active:bg-primary-pressed disabled:cursor-not-allowed disabled:bg-surface-card disabled:text-ash"
             >
-              {isSubmitting ? (editingOrder ? '수정 중...' : '처리 중...') : (editingOrder ? '수정 확인' : '주문보기')}
+              {orderButton.label}
             </button>
           </div>
         </div>

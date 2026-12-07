@@ -3,40 +3,14 @@ import { json } from "@remix-run/node";
 import { useLoaderData, Link, useOutletContext, useNavigation } from "@remix-run/react";
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "~/lib/supabase";
-import { signOutAndClearSession } from "~/lib/authClient";
+import { getAccessToken, signOutAndClearSession } from "~/lib/authClient";
 import { useNotifications } from "~/contexts/NotificationContext";
+import { useDialog } from "~/hooks/useDialog";
+import { DEFAULT_NEWS } from "~/lib/churchNews";
 import { LoginForm } from "~/components/LoginForm";
 import { SignupForm } from "~/components/SignupForm";
 import ModalPortal from "~/components/ModalPortal";
 import { HomeSkeleton } from "~/components/LoadingSkeleton";
-
-// 교회소식 기본값 (2026.05.17 주보 기준)
-const YOUTH_SUMMER_RETREAT_EVENT = {
-  title: "청소년부 여름수련회",
-  date: "7/30(목) ~ 8/1(토)",
-  desc: "호서대학교 천안캠퍼스",
-};
-
-const DEFAULT_NEWS = {
-  registerNotice: "",
-  events: [
-    { title: "예비목자교육", date: "5/10 - 6/07 / 매 주일 오후 2시 30분", desc: "" },
-    { title: "청장년목자모임", date: "5/30(토) 오전 10시", desc: "" },
-    { title: "중보기도팀 모임", date: "6/07(주일) 오후 3시", desc: "" },
-    { title: "새 생명의 길", date: "6/14(주일) 오후 2시 40분", desc: "" },
-    { title: "유초등부 여름성경학교", date: "7/24(금)-25(토)", desc: "길을여는교회" },
-    YOUTH_SUMMER_RETREAT_EVENT,
-    { title: "전교인 수련회", date: "8/28(금) ~ 8/30(주일)", desc: "국립나주숲체원" },
-  ],
-  birthdays: [],
-  offeringAccounts: [
-    { bank: "국민", number: "359301-04-070463", owner: "길을여는교회" },
-    { bank: "국민", number: "897001-00-044203", owner: "구제 / 선교" },
-    { bank: "국민", number: "897001-00-014048", owner: "건축" },
-    { bank: "카카오뱅크", number: "3333-29-6621229", owner: "Cafe 이음 (편도영)" },
-  ],
-  etc: "",
-};
 
 type CalendarEvent = {
   title?: string;
@@ -49,26 +23,6 @@ type CalendarDateRange = {
   end: Date;
   allDay: boolean;
 };
-
-function withRequiredHomeEvents(news: typeof DEFAULT_NEWS) {
-  const events = Array.isArray(news.events) ? news.events : [];
-  const hasYouthRetreat = events.some((event) => event?.title === YOUTH_SUMMER_RETREAT_EVENT.title);
-
-  if (hasYouthRetreat) {
-    return { ...news, events };
-  }
-
-  const insertAt = events.findIndex((event) => event?.title === "전교인 수련회");
-  const nextEvents = [...events];
-
-  if (insertAt >= 0) {
-    nextEvents.splice(insertAt, 0, YOUTH_SUMMER_RETREAT_EVENT);
-  } else {
-    nextEvents.push(YOUTH_SUMMER_RETREAT_EVENT);
-  }
-
-  return { ...news, events: nextEvents };
-}
 
 const padCalendarNumber = (value: number) => String(value).padStart(2, '0');
 
@@ -243,10 +197,18 @@ function expandEventDates(dateStr: string): { infoLabel: string; badges: string[
     const em = Number(rangeMatch[3] || rangeMatch[1]), ed = Number(rangeMatch[4]);
     const start = new Date(year, sm - 1, sd);
     const end = new Date(year, em - 1, ed);
+    // 해를 넘기는 기간(12월 ~ 1월)은 끝 날짜를 다음 해로 본다.
+    if (end < start) end.setFullYear(year + 1);
+    const label = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}(${WEEKDAY_SHORT[d.getDay()]})`;
+    const days = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+    // 일주일이 넘는 기간은 날짜마다 배지를 만들면 화면을 가득 채우므로 시작~끝 하나로 보여준다.
+    if (days > 7) {
+      return { infoLabel, badges: [`${label(start)} ~ ${label(end)}`] };
+    }
     const badges: string[] = [];
     const cur = new Date(start);
     while (cur <= end) {
-      badges.push(`${cur.getMonth() + 1}/${cur.getDate()}(${WEEKDAY_SHORT[cur.getDay()]})`);
+      badges.push(label(cur));
       cur.setDate(cur.getDate() + 1);
     }
     return { infoLabel, badges };
@@ -283,7 +245,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (newsResult.status === 'fulfilled' && !newsResult.value.error && newsResult.value.data?.length > 0) {
     news = newsResult.value.data[0].news as typeof DEFAULT_NEWS;
   }
-  news = withRequiredHomeEvents(news);
 
   return json({
     error,
@@ -324,9 +285,13 @@ export default function Index() {
   const saveNews = async () => {
     setNewsSaving(true);
     try {
+      const accessToken = await getAccessToken();
       const res = await fetch('/api/update-church-news', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({ news: newsEditForm }),
       });
       const data = await res.json();
@@ -335,10 +300,10 @@ export default function Index() {
         setIsEditingNews(false);
         setNewsEditForm(null);
       } else {
-        alert('저장에 실패했습니다: ' + (data.error || ''));
+        addToast(data.error || '교회소식 저장에 실패했습니다.', 'error');
       }
     } catch {
-      alert('저장 중 오류가 발생했습니다.');
+      addToast('교회소식 저장 중 오류가 발생했습니다.', 'error');
     } finally {
       setNewsSaving(false);
     }
@@ -363,7 +328,9 @@ export default function Index() {
   const [showLogin, setShowLogin] = useState(false);
   const [showSignup, setShowSignup] = useState(false);
   const [loginSuccess, setLoginSuccess] = useState(false);
-  const { toasts, initializeTTS, showNotification } = useNotifications();
+  const { toasts, initializeTTS, showNotification, addToast } = useNotifications();
+  const loginDialog = useDialog(showLogin, () => setShowLogin(false));
+  const signupDialog = useDialog(showSignup, () => setShowSignup(false));
 
   // 클라이언트 마운트 확인
   useEffect(() => {
@@ -417,23 +384,24 @@ export default function Index() {
       <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 py-3 sm:py-4">
         {/* 브랜드 및 사용자 정보 헤더 - 여백 최소화 */}
         <div className="mb-3 sm:mb-4">
-          <div className="flex justify-between items-center">
+          <div className="flex justify-between items-center gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
               <img
                 src="/church-logo-gil.png"
                 alt="길을여는교회 로고"
-                className="h-8 max-w-[40vw] shrink-0 object-contain sm:h-10 sm:max-w-[190px]"
+                className="brand-logo h-8 min-w-0 max-w-[34vw] shrink object-contain object-left sm:h-10 sm:max-w-[190px]"
                 width={455}
                 height={116}
               />
-              <div className="flex items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1">
                 <a
                   href="https://www.youtube.com/channel/UCIjrJ4vu_SWMNPM9FyISPOw"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-center w-7 h-7 rounded-lg bg-canvas border border-hairline hover:bg-red-50 hover:border-red-200 transition-colors group"
+                  aria-label="교회 유튜브 채널 열기"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-canvas border border-hairline hover:bg-surface-card hover:border-ash transition-colors"
                 >
-                  <svg className="h-3.5 w-3.5 text-red-600" viewBox="0 0 24 24" fill="currentColor">
+                  <svg className="h-4 w-4 text-red-600" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
                   </svg>
                 </a>
@@ -441,9 +409,10 @@ export default function Index() {
                   href="https://www.instagram.com/gospel_in_life_love/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-center w-7 h-7 rounded-lg bg-canvas border border-hairline hover:bg-pink-50 hover:border-pink-200 transition-colors group"
+                  aria-label="교회 인스타그램 열기"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-canvas border border-hairline hover:bg-surface-card hover:border-ash transition-colors"
                 >
-                  <svg className="h-3.5 w-3.5 text-pink-600" viewBox="0 0 24 24" fill="currentColor">
+                  <svg className="h-4 w-4 text-pink-600" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z"/>
                   </svg>
                 </a>
@@ -457,10 +426,10 @@ export default function Index() {
                   <Link
                     to="/mypage"
                     prefetch="intent"
-                    className="flex flex-col items-end whitespace-nowrap rounded-2xl px-2 py-1 transition-colors hover:bg-surface-soft focus:outline-none focus:ring-2 focus:ring-focus-outer"
+                    className="flex max-w-[30vw] flex-col items-end overflow-hidden whitespace-nowrap rounded-2xl px-1 py-1 transition-colors hover:bg-surface-soft focus:outline-none focus:ring-2 focus:ring-focus-outer"
                     aria-label="마이페이지로 이동"
                   >
-                    <span className="text-body font-bold text-sm leading-tight">
+                    <span className="max-w-full truncate text-body font-bold text-sm leading-tight">
                       {displayName}님
                     </span>
                     <span className="text-mute text-xs leading-tight">
@@ -475,7 +444,7 @@ export default function Index() {
                         window.location.replace('/');
                       }
                     }}
-                    className="shrink-0 whitespace-nowrap bg-surface-soft hover:bg-surface-card text-body border border-stone px-3 py-1 rounded-2xl font-medium transition-all text-xs"
+                    className="min-h-9 shrink-0 whitespace-nowrap bg-surface-soft hover:bg-surface-card text-body border border-stone px-3 rounded-2xl font-medium transition-all text-xs"
                   >
                     로그아웃
                   </button>
@@ -545,14 +514,14 @@ export default function Index() {
             {/* 헤더 — 진한 배경으로 강한 인상 */}
             <div className="relative bg-charcoal px-4 pt-4 pb-5 overflow-hidden">
               {/* 장식용 원형 그라데이션 */}
-              <div className="absolute -top-6 -right-6 w-28 h-28 rounded-full bg-wine-600 opacity-20 pointer-events-none" />
-              <div className="absolute -bottom-8 -left-4 w-24 h-24 rounded-full bg-wine-700 opacity-10 pointer-events-none" />
+              <div className="absolute -top-6 -right-6 w-28 h-28 rounded-full bg-primary opacity-20 pointer-events-none" />
+              <div className="absolute -bottom-8 -left-4 w-24 h-24 rounded-full bg-primary-pressed opacity-10 pointer-events-none" />
 
               <div className="relative flex items-start justify-between">
                 <div>
-                  <p className="text-wine-400 text-xs font-bold tracking-widest uppercase mb-0.5">길을여는교회</p>
+                  <p className="text-white/60 text-xs font-bold tracking-widest uppercase mb-0.5">길을여는교회</p>
                   <h2 className="text-xl font-black text-white tracking-tight leading-tight">교회 소식</h2>
-                  <p className="text-stone text-xs mt-1">하나님의 은혜가 함께하는 소식들</p>
+                  <p className="text-white/60 text-xs mt-1">하나님의 은혜가 함께하는 소식들</p>
                 </div>
                 <div className="flex items-center gap-2 mt-0.5">
                   {userRole === 'admin' && !isEditingNews && (
@@ -577,7 +546,7 @@ export default function Index() {
                       <button
                         onClick={saveNews}
                         disabled={newsSaving}
-                        className="px-2.5 py-1.5 bg-wine-600 text-white rounded-lg text-xs font-bold hover:bg-wine-700 disabled:opacity-50 transition-colors"
+                        className="px-2.5 py-1.5 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary-pressed disabled:opacity-50 transition-colors"
                       >
                         {newsSaving ? '저장 중…' : '저장'}
                       </button>
@@ -594,13 +563,13 @@ export default function Index() {
                 {newsData?.birthdays && newsData.birthdays.length > 0 && (
                   <div className="rounded-xl border border-hairline bg-surface-soft px-3.5 py-3 mb-2.5">
                     <div className="flex items-center gap-2 mb-2.5">
-                      <span className="w-1 h-4 bg-wine-600 rounded-full flex-shrink-0" />
-                      <span className="text-xs font-black text-wine-600 tracking-wider uppercase">생일 축하</span>
+                      <span className="w-1 h-4 bg-primary rounded-full flex-shrink-0" />
+                      <span className="text-xs font-black text-link tracking-wider uppercase">생일 축하</span>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {newsData.birthdays.map((b: any, idx: number) => (
                         <div key={idx} className="flex items-center gap-2 bg-canvas border border-hairline rounded-xl px-3 py-2">
-                          <div className="w-7 h-7 rounded-full bg-wine-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0">
+                          <div className="w-7 h-7 rounded-full bg-primary text-white text-xs font-black flex items-center justify-center flex-shrink-0">
                             {b.name?.charAt(0)}
                           </div>
                           <div>
@@ -620,9 +589,9 @@ export default function Index() {
                   {newsData?.events && newsData.events.length > 0 && (
                     <div className="rounded-xl border border-hairline bg-surface-soft px-3 py-3 h-full">
                       <div className="flex items-center gap-1.5 mb-2.5">
-                        <span className="w-1 h-4 bg-wine-600 rounded-full flex-shrink-0" />
-                        <span className="text-xs font-black text-wine-600 tracking-wider uppercase">행사</span>
-                        <span className="ml-auto bg-wine-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full leading-none">{newsData.events.length}</span>
+                        <span className="w-1 h-4 bg-primary rounded-full flex-shrink-0" />
+                        <span className="text-xs font-black text-link tracking-wider uppercase">행사</span>
+                        <span className="ml-auto bg-primary text-white text-xs font-bold px-1.5 py-0.5 rounded-full leading-none">{newsData.events.length}</span>
                       </div>
                       <div className="space-y-2">
                         {newsData.events.map((ev: any, idx: number) => {
@@ -632,16 +601,16 @@ export default function Index() {
                               {/* 왼쪽: 제목 + 뱃지 */}
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-1.5 mb-1">
-                                  <span className="w-4 h-4 rounded-full bg-wine-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0 leading-none">{idx + 1}</span>
+                                  <span className="w-4 h-4 rounded-full bg-primary text-white text-xs font-black flex items-center justify-center flex-shrink-0 leading-none">{idx + 1}</span>
                                   <p className="font-bold text-ink text-xs leading-tight">
                                     {ev.title}
-                                    {infoLabel && <span className="font-normal text-wine-600"> / {infoLabel}</span>}
+                                    {infoLabel && <span className="font-normal text-link"> / {infoLabel}</span>}
                                   </p>
                                 </div>
                                 {badges.length > 0 && (
                                   <div className="flex flex-wrap gap-1 pl-5">
                                     {badges.map((b, bi) => (
-                                      <span key={bi} className="inline-block bg-wine-50 border border-wine-200 text-wine-700 text-[10px] font-semibold px-1.5 py-0.5 rounded-md leading-none">
+                                      <span key={bi} className="inline-block bg-surface-soft border border-hairline text-link text-[10px] font-semibold px-1.5 py-0.5 rounded-md leading-none">
                                         {b}
                                       </span>
                                     ))}
@@ -656,7 +625,7 @@ export default function Index() {
                                     href={buildGoogleCalendarUrl(ev) || undefined}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-hairline bg-surface-soft transition-colors hover:border-wine-600"
+                                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-hairline bg-surface-soft transition-colors hover:border-primary"
                                     aria-label={`${ev.title || '행사'} Google 캘린더에 추가`}
                                     title="Google 캘린더에 추가"
                                   >
@@ -665,7 +634,7 @@ export default function Index() {
                                   <button
                                     type="button"
                                     onClick={() => downloadAppleCalendarEvent(ev)}
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-hairline bg-surface-soft transition-colors hover:border-wine-600"
+                                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-hairline bg-surface-soft transition-colors hover:border-primary"
                                     aria-label={`${ev.title || '행사'} Apple 캘린더에 추가`}
                                     title="Apple 캘린더에 추가"
                                   >
@@ -686,8 +655,8 @@ export default function Index() {
                     {newsData?.offeringAccounts && newsData.offeringAccounts.length > 0 && (
                       <div className="rounded-xl border border-hairline bg-surface-soft px-3 py-3">
                         <div className="flex items-center gap-1.5 mb-2">
-                          <span className="w-1 h-4 bg-wine-600 rounded-full flex-shrink-0" />
-                          <span className="text-xs font-black text-wine-600 tracking-wider uppercase">헌금</span>
+                          <span className="w-1 h-4 bg-primary rounded-full flex-shrink-0" />
+                          <span className="text-xs font-black text-link tracking-wider uppercase">헌금</span>
                         </div>
                         <div className="space-y-1.5">
                           {newsData.offeringAccounts.map((acc: any, idx: number) => (
@@ -727,8 +696,8 @@ export default function Index() {
                     {newsData?.etc && (
                       <div className="rounded-xl border border-hairline bg-surface-soft px-3 py-3">
                         <div className="flex items-center gap-1.5 mb-2">
-                          <span className="w-1 h-4 bg-wine-600 rounded-full flex-shrink-0" />
-                          <span className="text-xs font-black text-wine-600 tracking-wider uppercase">기타</span>
+                          <span className="w-1 h-4 bg-primary rounded-full flex-shrink-0" />
+                          <span className="text-xs font-black text-link tracking-wider uppercase">기타</span>
                         </div>
                         <p className="text-body text-xs leading-relaxed whitespace-pre-line">{newsData.etc}</p>
                       </div>
@@ -748,7 +717,7 @@ export default function Index() {
                     <button
                       type="button"
                       onClick={() => setNewsEditForm((f: any) => ({ ...f, events: [...(f.events || []), { title: '', date: '', desc: '' }] }))}
-                      className="text-xs text-wine-600 font-bold hover:text-wine-800"
+                      className="text-xs text-link font-bold hover:text-ink"
                     >
                       + 추가
                     </button>
@@ -761,7 +730,7 @@ export default function Index() {
                             value={ev.title}
                             onChange={e => setNewsEditForm((f: any) => ({ ...f, events: f.events.map((x: any, i: number) => i === idx ? { ...x, title: e.target.value } : x) }))}
                             placeholder="행사명"
-                            className="flex-1 px-2 py-1.5 border-2 border-wine-100 rounded-lg text-xs focus:outline-none focus:border-wine-400"
+                            className="flex-1 px-2 py-1.5 border-2 border-hairline rounded-lg text-xs focus:outline-none focus:border-primary"
                           />
                           <button
                             type="button"
@@ -775,13 +744,13 @@ export default function Index() {
                           value={ev.date}
                           onChange={e => setNewsEditForm((f: any) => ({ ...f, events: f.events.map((x: any, i: number) => i === idx ? { ...x, date: e.target.value } : x) }))}
                           placeholder="날짜 (예: 1/11(주일) 오후 3시)"
-                          className="w-full px-2 py-1.5 border-2 border-wine-100 rounded-lg text-xs focus:outline-none focus:border-wine-400"
+                          className="w-full px-2 py-1.5 border-2 border-hairline rounded-lg text-xs focus:outline-none focus:border-primary"
                         />
                         <input
                           value={ev.desc}
                           onChange={e => setNewsEditForm((f: any) => ({ ...f, events: f.events.map((x: any, i: number) => i === idx ? { ...x, desc: e.target.value } : x) }))}
                           placeholder="설명 (선택)"
-                          className="w-full px-2 py-1.5 border-2 border-wine-100 rounded-lg text-xs focus:outline-none focus:border-wine-400"
+                          className="w-full px-2 py-1.5 border-2 border-hairline rounded-lg text-xs focus:outline-none focus:border-primary"
                         />
                       </div>
                     ))}
@@ -795,7 +764,7 @@ export default function Index() {
                     <button
                       type="button"
                       onClick={() => setNewsEditForm((f: any) => ({ ...f, birthdays: [...(f.birthdays || []), { name: '', date: '' }] }))}
-                      className="text-xs text-wine-600 font-bold hover:text-wine-800"
+                      className="text-xs text-link font-bold hover:text-ink"
                     >
                       + 추가
                     </button>
@@ -807,13 +776,13 @@ export default function Index() {
                           value={b.name}
                           onChange={e => setNewsEditForm((f: any) => ({ ...f, birthdays: f.birthdays.map((x: any, i: number) => i === idx ? { ...x, name: e.target.value } : x) }))}
                           placeholder="이름"
-                          className="flex-1 px-2 py-1.5 border-2 border-wine-100 rounded-lg text-xs focus:outline-none focus:border-wine-400"
+                          className="flex-1 px-2 py-1.5 border-2 border-hairline rounded-lg text-xs focus:outline-none focus:border-primary"
                         />
                         <input
                           value={b.date}
                           onChange={e => setNewsEditForm((f: any) => ({ ...f, birthdays: f.birthdays.map((x: any, i: number) => i === idx ? { ...x, date: e.target.value } : x) }))}
                           placeholder="날짜 (예: 07.13)"
-                          className="flex-1 px-2 py-1.5 border-2 border-wine-100 rounded-lg text-xs focus:outline-none focus:border-wine-400"
+                          className="flex-1 px-2 py-1.5 border-2 border-hairline rounded-lg text-xs focus:outline-none focus:border-primary"
                         />
                         <button
                           type="button"
@@ -834,7 +803,7 @@ export default function Index() {
                     <button
                       type="button"
                       onClick={() => setNewsEditForm((f: any) => ({ ...f, offeringAccounts: [...(f.offeringAccounts || []), { bank: '', number: '', owner: '' }] }))}
-                      className="text-xs text-wine-600 font-bold hover:text-wine-800"
+                      className="text-xs text-link font-bold hover:text-ink"
                     >
                       + 추가
                     </button>
@@ -847,13 +816,13 @@ export default function Index() {
                             value={acc.bank}
                             onChange={e => setNewsEditForm((f: any) => ({ ...f, offeringAccounts: f.offeringAccounts.map((x: any, i: number) => i === idx ? { ...x, bank: e.target.value } : x) }))}
                             placeholder="은행 (예: 국민)"
-                            className="w-20 px-2 py-1.5 border-2 border-wine-100 rounded-lg text-xs focus:outline-none focus:border-wine-400"
+                            className="w-20 px-2 py-1.5 border-2 border-hairline rounded-lg text-xs focus:outline-none focus:border-primary"
                           />
                           <input
                             value={acc.number}
                             onChange={e => setNewsEditForm((f: any) => ({ ...f, offeringAccounts: f.offeringAccounts.map((x: any, i: number) => i === idx ? { ...x, number: e.target.value } : x) }))}
                             placeholder="계좌번호"
-                            className="flex-1 px-2 py-1.5 border-2 border-wine-100 rounded-lg text-xs focus:outline-none focus:border-wine-400"
+                            className="flex-1 px-2 py-1.5 border-2 border-hairline rounded-lg text-xs focus:outline-none focus:border-primary"
                           />
                           <button
                             type="button"
@@ -867,7 +836,7 @@ export default function Index() {
                           value={acc.owner}
                           onChange={e => setNewsEditForm((f: any) => ({ ...f, offeringAccounts: f.offeringAccounts.map((x: any, i: number) => i === idx ? { ...x, owner: e.target.value } : x) }))}
                           placeholder="예금주 (예: 길을여는교회)"
-                          className="w-full px-2 py-1.5 border-2 border-wine-100 rounded-lg text-xs focus:outline-none focus:border-wine-400"
+                          className="w-full px-2 py-1.5 border-2 border-hairline rounded-lg text-xs focus:outline-none focus:border-primary"
                         />
                       </div>
                     ))}
@@ -881,7 +850,7 @@ export default function Index() {
                     value={newsEditForm?.etc || ''}
                     onChange={e => setNewsEditForm((f: any) => ({ ...f, etc: e.target.value }))}
                     rows={4}
-                    className="w-full px-3 py-2 border-2 border-wine-100 rounded-xl text-sm focus:outline-none focus:border-wine-400 resize-none"
+                    className="w-full px-3 py-2 border-2 border-hairline rounded-xl text-sm focus:outline-none focus:border-primary resize-none"
                     placeholder="기타 안내 사항 (줄바꿈 지원)"
                   />
                 </div>
@@ -902,25 +871,26 @@ export default function Index() {
             onClick={() => setShowLogin(false)}
           />
           <div
-            className="fixed left-1/2 top-1/2 z-[50001] -translate-x-1/2 -translate-y-1/2 bg-white border-2 border-hairline rounded-2xl p-6 w-full max-w-xs sm:max-w-md"
+            {...loginDialog}
+            aria-labelledby="home-login-title"
+            className="fixed left-1/2 top-1/2 z-[50001] w-[calc(100%-2rem)] max-w-sm sm:max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-hairline bg-canvas p-6 shadow-large outline-none"
             onClick={e => e.stopPropagation()}
-            style={{ maxHeight: '90vh', overflowY: 'auto' }}
+            style={{ maxHeight: '90dvh', overflowY: 'auto' }}
           >
             <button
-              className="absolute top-3 right-3 text-ash hover:text-body text-xl font-bold z-10"
+              className="absolute right-1 top-1 z-10 flex h-11 w-11 items-center justify-center rounded-full text-2xl font-bold text-mute hover:bg-secondary-bg hover:text-ink"
               onClick={() => setShowLogin(false)}
               aria-label="닫기"
             >
               ×
             </button>
-            <h2 className="text-xl font-black text-ink mb-4 text-center">로그인</h2>
+            <h2 id="home-login-title" className="text-xl font-black text-ink mb-4 text-center">로그인</h2>
             <LoginForm
               onSwitchToSignup={() => {
                 setShowLogin(false);
                 setShowSignup(true);
               }}
               onLoginSuccess={() => {
-                console.log('✅ 홈탭 로그인 성공 - 세션 확인 후 리다이렉트');
                 setShowLogin(false);
                 setLoginSuccess(true);
                 setTimeout(() => {
@@ -941,18 +911,20 @@ export default function Index() {
             onClick={() => setShowSignup(false)}
           />
           <div
-            className="fixed left-1/2 top-1/2 z-[50001] -translate-x-1/2 -translate-y-1/2 bg-white border-2 border-hairline rounded-2xl p-6 w-full max-w-xs sm:max-w-lg"
+            {...signupDialog}
+            aria-labelledby="home-signup-title"
+            className="fixed left-1/2 top-1/2 z-[50001] w-[calc(100%-2rem)] max-w-sm sm:max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-hairline bg-canvas p-6 shadow-large outline-none"
             onClick={e => e.stopPropagation()}
-            style={{ maxHeight: '90vh', overflowY: 'auto' }}
+            style={{ maxHeight: '90dvh', overflowY: 'auto' }}
           >
             <button
-              className="absolute top-3 right-3 text-ash hover:text-body text-xl font-bold z-10"
+              className="absolute right-1 top-1 z-10 flex h-11 w-11 items-center justify-center rounded-full text-2xl font-bold text-mute hover:bg-secondary-bg hover:text-ink"
               onClick={() => setShowSignup(false)}
               aria-label="닫기"
             >
               ×
             </button>
-            <h2 className="text-xl font-black text-ink mb-4 text-center">회원가입</h2>
+            <h2 id="home-signup-title" className="text-xl font-black text-ink mb-4 text-center">회원가입</h2>
             <SignupForm
               onSwitchToLogin={() => {
                 setShowSignup(false);

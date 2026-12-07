@@ -2,7 +2,10 @@ import type { LoaderFunctionArgs, ActionFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
 import { useFetcher, useLoaderData } from "@remix-run/react";
 import { useEffect, useMemo, useState } from "react";
-import { createServerSupabaseClient, deleteMenuImage, supabase, uploadMenuImage } from "~/lib/supabase";
+import { deleteMenuImage, supabase, uploadMenuImage } from "~/lib/supabase";
+import { requireRole } from "~/lib/auth.server";
+import { submitWithAccessToken } from "~/lib/authClient";
+import { useDialog } from "~/hooks/useDialog";
 import type { Menu } from "~/types";
 
 type ActionResponse = { error?: string; success?: boolean; message?: string };
@@ -84,13 +87,13 @@ function ImagePicker({
             name="image"
             accept="image/*"
             onChange={onImageChange}
-            className="w-full rounded-lg border border-hairline bg-white px-3 py-2 text-sm font-medium text-black file:mr-3 file:rounded-md file:border-0 file:bg-secondary-bg file:px-3 file:py-1.5 file:text-sm file:font-bold file:text-body focus:outline-none focus:ring-2 focus:ring-focus-outer"
+            className="w-full rounded-lg border border-hairline bg-field px-3 py-2 text-sm font-medium text-ink file:mr-3 file:rounded-md file:border-0 file:bg-secondary-bg file:px-3 file:py-1.5 file:text-sm file:font-bold file:text-body focus:outline-none focus:ring-2 focus:ring-focus-outer"
           />
           {currentImageUrl && !imagePreview && (
             <button
               type="button"
               onClick={shouldRemoveImage ? onUndoRemoveImage : onRemoveImage}
-              className={`mt-2 text-sm font-bold ${shouldRemoveImage ? "text-primary" : "text-red-600"}`}
+              className={`mt-2 text-sm font-bold ${shouldRemoveImage ? "text-link" : "text-red-600"}`}
             >
               {shouldRemoveImage ? "이미지 삭제 취소" : "현재 이미지 삭제"}
             </button>
@@ -127,13 +130,19 @@ function MenuFormModal({
 }) {
   const isSubmitting = fetcher.state !== "idle";
   const isEdit = mode === "edit" && menu;
+  const dialogProps = useDialog(true, isSubmitting ? undefined : onClose);
 
   return (
+    // 하단 내비(z-70)보다 위에 떠야 저장 버튼이 가려지지 않는다.
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6">
+      <div
+        {...dialogProps}
+        aria-labelledby="menu-form-title"
+        className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-canvas p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-2xl focus:outline-none sm:rounded-2xl sm:p-6"
+      >
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-black text-ink">{isEdit ? "메뉴 수정" : "새 메뉴 추가"}</h2>
+            <h2 id="menu-form-title" className="text-2xl font-black text-ink">{isEdit ? "메뉴 수정" : "새 메뉴 추가"}</h2>
             <p className="mt-1 text-sm font-medium text-mute">
               이름, 가격, 카테고리, 판매 상태를 한 번에 관리할 수 있습니다.
             </p>
@@ -141,7 +150,7 @@ function MenuFormModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary-bg text-body hover:bg-hairline"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary-bg text-body hover:bg-hairline"
             aria-label="닫기"
           >
             <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -150,45 +159,48 @@ function MenuFormModal({
           </button>
         </div>
 
-        <fetcher.Form method="post" action="/admin/menus" encType="multipart/form-data" className="space-y-4">
+        <fetcher.Form method="post" action="/admin/menus" encType="multipart/form-data" onSubmit={submitWithAccessToken(fetcher)} className="space-y-4">
           <input type="hidden" name="intent" value={isEdit ? "updateMenu" : "createMenu"} />
           {isEdit && <input type="hidden" name="id" value={menu.id} />}
           <input type="hidden" name="removeImage" value={shouldRemoveImage ? "true" : "false"} />
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="mb-2 block text-sm font-bold text-body">메뉴명 *</label>
+              <label htmlFor="menu-name" className="mb-2 block text-sm font-bold text-body">메뉴명 *</label>
               <input
                 type="text"
                 name="name"
+                id="menu-name"
                 defaultValue={menu?.name || ""}
                 required
                 placeholder="예: 아이스 아메리카노"
-                className="w-full rounded-lg border border-hairline bg-white px-4 py-3 text-base font-medium text-black focus:outline-none focus:ring-2 focus:ring-focus-outer"
+                className="w-full rounded-lg border border-hairline bg-field px-4 py-3 text-base font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-bold text-body">가격 *</label>
+              <label htmlFor="menu-price" className="mb-2 block text-sm font-bold text-body">가격 *</label>
               <input
                 type="number"
                 name="price"
+                id="menu-price"
                 defaultValue={menu?.price ?? ""}
                 required
                 min="0"
                 step="100"
                 placeholder="3000"
-                className="w-full rounded-lg border border-hairline bg-white px-4 py-3 text-base font-medium text-black focus:outline-none focus:ring-2 focus:ring-focus-outer"
+                className="w-full rounded-lg border border-hairline bg-field px-4 py-3 text-base font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-bold text-body">카테고리 *</label>
+              <label htmlFor="menu-category" className="mb-2 block text-sm font-bold text-body">카테고리 *</label>
               <select
                 name="category"
+                id="menu-category"
                 defaultValue={menu?.category || ""}
                 required
-                className="w-full rounded-lg border border-hairline bg-white px-4 py-3 text-base font-medium text-black focus:outline-none focus:ring-2 focus:ring-focus-outer"
+                className="w-full rounded-lg border border-hairline bg-field px-4 py-3 text-base font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
               >
                 <option value="">카테고리 선택</option>
                 {editCategories.map((category) => (
@@ -201,13 +213,14 @@ function MenuFormModal({
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-bold text-body">설명</label>
+            <label htmlFor="menu-description" className="mb-2 block text-sm font-bold text-body">설명</label>
             <textarea
+              id="menu-description"
               name="description"
               defaultValue={menu?.description || ""}
               rows={3}
               placeholder="주문 화면에 보여줄 간단한 설명"
-              className="w-full resize-none rounded-lg border border-hairline bg-white px-4 py-3 text-base font-medium text-black focus:outline-none focus:ring-2 focus:ring-focus-outer"
+              className="w-full resize-none rounded-lg border border-hairline bg-field px-4 py-3 text-base font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
             />
           </div>
 
@@ -284,7 +297,10 @@ export async function action({ request }: ActionFunctionArgs) {
     return json({ error: "요청을 읽는 중 오류가 발생했습니다." }, { status: 500 });
   }
 
-  const serverSupabase = createServerSupabaseClient();
+  // 메뉴 생성·수정·삭제는 관리자만 가능
+  const auth = await requireRole(request, ["admin"], formData.get("accessToken"));
+  if (!auth.ok) return json({ error: auth.message }, { status: auth.status });
+  const serverSupabase = auth.db;
 
   if (intent === "createMenu" || intent === "updateMenu") {
     try {
@@ -409,6 +425,7 @@ export default function Menus() {
 
   const actionData = fetcher.data;
   const deleteActionData = deleteFetcher.data;
+  const deleteDialogProps = useDialog(Boolean(deletingMenu), () => setDeletingMenu(null));
 
   useEffect(() => {
     if (fetcher.state !== "idle" || !actionData) return;
@@ -508,7 +525,7 @@ export default function Menus() {
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-10 lg:px-12">
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-sm font-bold text-primary">관리자</p>
+            <p className="text-sm font-bold text-link">관리자</p>
             <h1 className="mt-1 text-3xl font-black text-ink sm:text-4xl">메뉴 관리</h1>
             <p className="mt-2 text-sm font-medium text-mute">
               총 {menus.length}개 메뉴 중 {availableCount}개가 주문 화면에 표시됩니다.
@@ -546,7 +563,7 @@ export default function Menus() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="메뉴명 또는 설명으로 검색"
-              className="h-12 w-full rounded-lg border border-hairline bg-white pl-11 pr-4 text-base font-medium text-black focus:outline-none focus:ring-2 focus:ring-focus-outer"
+              className="h-12 w-full rounded-lg border border-hairline bg-field pl-11 pr-4 text-base font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
             />
           </div>
 
@@ -558,8 +575,8 @@ export default function Menus() {
                 onClick={() => setActiveCategory(category.id)}
                 className={`h-11 shrink-0 rounded-lg px-4 text-sm font-bold transition-colors ${
                   activeCategory === category.id
-                    ? "bg-ink text-white"
-                    : "border border-hairline bg-white text-body hover:bg-secondary-bg"
+                    ? "bg-primary text-white"
+                    : "border border-hairline bg-canvas text-body hover:bg-secondary-bg"
                 }`}
               >
                 {category.name}
@@ -572,21 +589,21 @@ export default function Menus() {
         </div>
 
         {filteredMenus.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-hairline bg-white px-6 py-14 text-center">
+          <div className="rounded-lg border border-dashed border-hairline bg-canvas px-6 py-14 text-center">
             <p className="text-lg font-black text-ink">표시할 메뉴가 없습니다.</p>
             <p className="mt-2 text-sm font-medium text-mute">검색어 또는 카테고리 필터를 조정해보세요.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {filteredMenus.map((menu) => (
-              <article key={menu.id} className="rounded-lg border border-hairline bg-white p-3">
+              <article key={menu.id} className="rounded-lg border border-hairline bg-canvas p-3">
                 <div className="grid grid-cols-[96px_1fr] gap-3">
                   <MenuImage menu={menu} className="h-24 w-24 rounded-lg" />
                   <div className="min-w-0">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <h2 className="truncate text-lg font-black text-ink">{menu.name}</h2>
-                        <p className="mt-1 text-sm font-bold text-primary">₩{menu.price.toLocaleString()}</p>
+                        <p className="mt-1 text-sm font-bold text-link">₩{menu.price.toLocaleString()}</p>
                       </div>
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-black ${
                         menu.is_available ? "bg-green-100 text-green-700" : "bg-secondary-bg text-mute"
@@ -609,7 +626,7 @@ export default function Menus() {
                       setImagePreview(null);
                       setShouldRemoveImage(false);
                     }}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-secondary-bg text-sm font-bold text-body transition-colors hover:bg-hairline"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-secondary-bg text-sm font-bold text-body transition-colors hover:bg-secondary-pressed"
                   >
                     <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16.86 4.49l1.65 1.65a2 2 0 010 2.83L9.5 17.97 5 19l1.03-4.5 9.01-9.01a2 2 0 012.82 0z" />
@@ -619,7 +636,7 @@ export default function Menus() {
                   <button
                     type="button"
                     onClick={() => setDeletingMenu(menu)}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-red-50 text-sm font-bold text-red-700 transition-colors hover:bg-red-100"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-red-50 text-sm font-bold text-red-700 transition-colors hover:bg-red-100"
                   >
                     <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 7h12M10 11v6M14 11v6M9 7l1-2h4l1 2M8 7l1 14h6l1-14" />
@@ -651,12 +668,16 @@ export default function Menus() {
 
         {deletingMenu && (
           <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-4">
-            <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
-              <h2 className="text-xl font-black text-ink">메뉴 삭제</h2>
+            <div
+              {...deleteDialogProps}
+              aria-labelledby="menu-delete-title"
+              className="w-full max-w-sm rounded-2xl bg-canvas p-6 shadow-2xl focus:outline-none"
+            >
+              <h2 id="menu-delete-title" className="text-xl font-black text-ink">메뉴 삭제</h2>
               <p className="mt-2 text-sm font-medium text-mute">
                 {deletingMenu.name} 메뉴를 삭제할까요? 삭제한 메뉴는 주문 화면에서도 사라집니다.
               </p>
-              <deleteFetcher.Form method="post" action="/admin/menus" className="mt-5 flex gap-3">
+              <deleteFetcher.Form method="post" action="/admin/menus" onSubmit={submitWithAccessToken(deleteFetcher)} className="mt-5 flex gap-3">
                 <input type="hidden" name="intent" value="deleteMenu" />
                 <input type="hidden" name="id" value={deletingMenu.id} />
                 <input type="hidden" name="imageUrl" value={deletingMenu.image_url || ""} />
@@ -670,7 +691,7 @@ export default function Menus() {
                 <button
                   type="submit"
                   disabled={deleteFetcher.state !== "idle"}
-                  className="flex-1 rounded-lg bg-red-600 px-4 py-3 font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                  className="flex-1 rounded-lg bg-danger px-4 py-3 font-bold text-white hover:bg-danger-pressed disabled:opacity-50"
                 >
                   {deleteFetcher.state !== "idle" ? "삭제 중..." : "삭제"}
                 </button>
@@ -680,7 +701,7 @@ export default function Menus() {
         )}
 
         {notice && (
-          <div className="fixed bottom-24 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-lg bg-ink px-4 py-3 text-center text-sm font-bold text-white shadow-2xl">
+          <div className="fixed bottom-24 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-lg bg-surface-dark px-4 py-3 text-center text-sm font-bold text-white shadow-2xl">
             {notice}
           </div>
         )}

@@ -3,6 +3,7 @@ import { supabase } from "~/lib/supabase";
 import { useNavigate, useOutletContext } from "@remix-run/react";
 import { SignupForm } from "~/components/SignupForm";
 import { signOutAndClearSession } from "~/lib/authClient";
+import { ThemeToggle } from "~/components/ThemeToggle";
 
 export default function OtherPage() {
   // root.tsx에서 관리하는 인증 상태를 사용
@@ -267,7 +268,7 @@ export default function OtherPage() {
     return (
       <div className="min-h-screen bg-canvas pb-20">
         <div className="max-w-md mx-auto px-4 py-8">
-          <div className="bg-white rounded-2xl  p-6">
+          <div className="bg-canvas rounded-2xl  p-6">
             <h1 className="text-2xl font-bold text-ink mb-6 text-center">기타</h1>
 
             <div className="space-y-4">
@@ -285,40 +286,35 @@ export default function OtherPage() {
               </button>
               {userData?.role === 'admin' && (
                 <>
-                  <button
-                    onClick={() => navigate("/admin/orders")}
-                    className="w-full bg-red-600 text-white py-3 px-4 rounded-2xl font-bold hover:bg-red-700 transition-colors"
-                  >
-                    주문 관리
-                  </button>
-                  <button
-                    onClick={() => navigate("/admin/menus")}
-                    className="w-full bg-green-600 text-white py-3 px-4 rounded-2xl font-bold hover:bg-green-700 transition-colors"
-                  >
-                    메뉴 수정
-                  </button>
-                  <button
-                    onClick={() => navigate("/admin/news")}
-                    className="w-full bg-blue-600 text-white py-3 px-4 rounded-2xl font-bold hover:bg-blue-700 transition-colors"
-                  >
-                    교회소식 관리
-                  </button>
-                  <button
-                    onClick={() => navigate("/admin/coupons")}
-                    className="w-full bg-amber-500 text-white py-3 px-4 rounded-2xl font-bold hover:bg-amber-600 transition-colors"
-                  >
-                    쿠폰 발급
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowAnnouncementForm((value) => !value);
-                      setAnnouncementError(null);
-                      setAnnouncementResult(null);
-                    }}
-                    className="w-full bg-ink text-white py-3 px-4 rounded-2xl font-bold hover:bg-body transition-colors"
-                  >
-                    공지알람 보내기
-                  </button>
+                  <p className="pt-2 text-left text-xs font-bold text-mute">관리자 메뉴</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button onClick={() => navigate("/admin/orders")} className="min-h-12 w-full rounded-2xl border border-hairline bg-secondary-bg px-4 text-sm font-bold text-ink transition-colors hover:bg-secondary-pressed">
+                      주문 관리
+                    </button>
+                    <button onClick={() => navigate("/admin/menus")} className="min-h-12 w-full rounded-2xl border border-hairline bg-secondary-bg px-4 text-sm font-bold text-ink transition-colors hover:bg-secondary-pressed">
+                      메뉴 수정
+                    </button>
+                    <button onClick={() => navigate("/admin/news")} className="min-h-12 w-full rounded-2xl border border-hairline bg-secondary-bg px-4 text-sm font-bold text-ink transition-colors hover:bg-secondary-pressed">
+                      교회소식 관리
+                    </button>
+                    <button onClick={() => navigate("/admin/coupons")} className="min-h-12 w-full rounded-2xl border border-hairline bg-secondary-bg px-4 text-sm font-bold text-ink transition-colors hover:bg-secondary-pressed">
+                      쿠폰 발급
+                    </button>
+                    <button onClick={() => navigate("/admin/reports")} className="min-h-12 w-full rounded-2xl border border-hairline bg-secondary-bg px-4 text-sm font-bold text-ink transition-colors hover:bg-secondary-pressed">
+                      매출 보고
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowAnnouncementForm((value) => !value);
+                        setAnnouncementError(null);
+                        setAnnouncementResult(null);
+                      }}
+                      aria-expanded={showAnnouncementForm}
+                      className="min-h-12 w-full rounded-2xl border border-hairline bg-secondary-bg px-4 text-sm font-bold text-ink transition-colors hover:bg-secondary-pressed"
+                    >
+                      공지알람 보내기
+                    </button>
+                  </div>
                   {showAnnouncementForm && (
                     <form onSubmit={handleSendAnnouncement} className="rounded-2xl border border-hairline bg-surface-soft p-4 text-left">
                       <label htmlFor="announcement-message" className="mb-2 block text-sm font-bold text-ink">
@@ -330,7 +326,7 @@ export default function OtherPage() {
                         onChange={(event) => setAnnouncementMessage(event.target.value)}
                         maxLength={500}
                         rows={4}
-                        className="w-full resize-none rounded-2xl border border-hairline bg-white px-4 py-3 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+                        className="w-full resize-none rounded-2xl border border-hairline bg-field px-4 py-3 text-base font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer sm:text-sm"
                         placeholder="회원들에게 보낼 공지 내용을 입력하세요"
                       />
                       <div className="mt-2 flex items-center justify-between gap-3">
@@ -338,7 +334,7 @@ export default function OtherPage() {
                         <button
                           type="submit"
                           disabled={announcementSending || !announcementMessage.trim()}
-                          className="rounded-2xl bg-primary px-4 py-2 text-sm font-black text-white hover:bg-primary-pressed disabled:cursor-not-allowed disabled:bg-surface-card disabled:text-ash"
+                          className="min-h-11 rounded-2xl bg-primary px-5 text-sm font-black text-white hover:bg-primary-pressed disabled:cursor-not-allowed disabled:bg-surface-card disabled:text-ash"
                         >
                           {announcementSending ? "발송 중..." : "발송"}
                         </button>
@@ -357,9 +353,10 @@ export default function OtherPage() {
                   )}
                 </>
               )}
+              <ThemeToggle />
               <button
                 onClick={handleLogout}
-                className="w-full bg-secondary-bg text-white py-3 px-4 rounded-2xl font-bold hover:bg-secondary-pressed transition-colors"
+                className="w-full bg-secondary-bg text-body py-3 px-4 rounded-2xl font-bold hover:bg-secondary-pressed transition-colors"
               >
                 로그아웃
               </button>
@@ -374,7 +371,7 @@ export default function OtherPage() {
     return (
       <div className="min-h-screen bg-canvas pb-20">
         <div className="max-w-md mx-auto px-4 py-8">
-          <div className="bg-white rounded-2xl  p-6">
+          <div className="bg-canvas rounded-2xl  p-6">
             <h1 className="text-2xl font-bold text-ink mb-6 text-center">회원가입</h1>
             <SignupForm onSwitchToLogin={() => setShowSignup(false)} />
           </div>
@@ -387,7 +384,7 @@ export default function OtherPage() {
     return (
       <div className="min-h-screen bg-canvas pb-20">
         <div className="max-w-md mx-auto px-4 py-8">
-          <div className="bg-white rounded-2xl  p-6">
+          <div className="bg-canvas rounded-2xl  p-6">
             <h1 className="text-2xl font-bold text-ink mb-6 text-center">비밀번호 찾기</h1>
 
             {forgotPasswordSuccess ? (
@@ -459,7 +456,7 @@ export default function OtherPage() {
   return (
     <div className="min-h-screen bg-canvas pb-20">
       <div className="max-w-md mx-auto px-4 py-8">
-        <div className="bg-white rounded-2xl  p-6">
+        <div className="bg-canvas rounded-2xl  p-6">
           <h1 className="text-2xl font-bold text-ink mb-6 text-center">로그인</h1>
 
           {error && (
@@ -475,7 +472,7 @@ export default function OtherPage() {
               type="button"
               onClick={handleGoogleLogin}
               disabled={loading}
-              className="w-full flex items-center justify-center gap-3 bg-white border-2 border-hairline text-body py-3 px-4 rounded-2xl font-medium hover:bg-canvas hover:border-ash transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full flex items-center justify-center gap-3 bg-canvas border-2 border-hairline text-body py-3 px-4 rounded-2xl font-medium hover:bg-canvas hover:border-ash transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <svg className="w-6 h-6" viewBox="0 0 24 24">
                 <path
@@ -521,7 +518,7 @@ export default function OtherPage() {
               <div className="w-full border-t border-hairline"></div>
             </div>
             <div className="relative flex justify-center text-sm">
-              <span className="px-2 bg-white text-mute">또는</span>
+              <span className="px-2 bg-canvas text-mute">또는</span>
             </div>
           </div>
 
@@ -583,6 +580,8 @@ export default function OtherPage() {
                 회원가입
               </button>
             </div>
+
+            <ThemeToggle />
           </div>
         </div>
       </div>

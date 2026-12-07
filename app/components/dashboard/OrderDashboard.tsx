@@ -49,8 +49,8 @@ function SummaryCard({
 }) {
   const toneClass = {
     default: "bg-canvas",
-    revenue: "bg-[#fff8ef]",
-    orders: "bg-[#f3faf7]",
+    revenue: "bg-yellow-50",
+    orders: "bg-green-50",
   }[tone];
 
   return (
@@ -162,7 +162,7 @@ function TopHighlight({
     <div className="rounded-2xl border border-hairline bg-canvas p-4">
       <div className="text-xs font-black text-mute">{title}</div>
       <div className="mt-2 truncate text-lg font-black text-ink">{name}</div>
-      <div className="mt-1 text-sm font-bold text-primary">{value}</div>
+      <div className="mt-1 text-sm font-bold text-link">{value}</div>
       <div className="mt-3 text-xs font-medium leading-relaxed text-mute">{helper}</div>
     </div>
   );

@@ -108,7 +108,7 @@ export function LoginForm({ onSwitchToSignup, onLoginSuccess }: LoginFormProps) 
           type="button"
           onClick={handleGoogleLogin}
           disabled={loading}
-          className="w-full flex items-center justify-center gap-2 sm:gap-3 bg-white border-2 border-hairline text-body py-2.5 sm:py-3 px-4 sm:px-6 rounded-2xl font-medium hover:bg-canvas hover:border-ash transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base"
+          className="w-full flex items-center justify-center gap-2 sm:gap-3 bg-canvas border-2 border-hairline text-body py-2.5 sm:py-3 px-4 sm:px-6 rounded-2xl font-medium hover:bg-canvas hover:border-ash transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base"
         >
           <svg className="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24">
             <path
@@ -154,7 +154,7 @@ export function LoginForm({ onSwitchToSignup, onLoginSuccess }: LoginFormProps) 
           <div className="w-full border-t border-hairline"></div>
         </div>
         <div className="relative flex justify-center text-xs sm:text-sm">
-          <span className="px-2 bg-white text-mute">또는</span>
+          <span className="px-2 bg-canvas text-mute">또는</span>
         </div>
       </div>
 
@@ -167,7 +167,7 @@ export function LoginForm({ onSwitchToSignup, onLoginSuccess }: LoginFormProps) 
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="w-full px-3 sm:px-4 py-2 sm:py-3 border border-hairline rounded-2xl text-sm sm:text-lg font-medium bg-white text-black focus:outline-none focus:ring-2 focus:ring-focus-outer focus:border-transparent transition-all duration-300"
+          className="w-full px-3 sm:px-4 py-3 border border-hairline rounded-2xl text-base sm:text-lg font-medium bg-field text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer focus:border-transparent transition-all duration-300"
           placeholder="이메일을 입력하세요"
           required
         />
@@ -181,7 +181,7 @@ export function LoginForm({ onSwitchToSignup, onLoginSuccess }: LoginFormProps) 
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="w-full px-3 sm:px-4 py-2 sm:py-3 border border-hairline rounded-2xl text-sm sm:text-lg font-medium bg-white text-black focus:outline-none focus:ring-2 focus:ring-focus-outer focus:border-transparent transition-all duration-300"
+          className="w-full px-3 sm:px-4 py-3 border border-hairline rounded-2xl text-base sm:text-lg font-medium bg-field text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer focus:border-transparent transition-all duration-300"
           placeholder="비밀번호를 입력하세요"
           required
         />
@@ -199,7 +199,7 @@ export function LoginForm({ onSwitchToSignup, onLoginSuccess }: LoginFormProps) 
         <button
           type="button"
           onClick={onSwitchToSignup}
-          className="px-4 sm:px-6 py-2 sm:py-3 border-2 border-stone text-mute bg-white rounded-2xl font-medium hover:bg-canvas transition-colors text-sm sm:text-base"
+          className="px-4 sm:px-6 py-2 sm:py-3 border-2 border-stone text-mute bg-canvas rounded-2xl font-medium hover:bg-canvas transition-colors text-sm sm:text-base"
         >
           회원가입
         </button>

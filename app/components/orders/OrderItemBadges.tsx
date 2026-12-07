@@ -124,20 +124,20 @@ export default function OrderItemBadges({ items, orderId }: { items?: OrderItem[
             onClick={() => toggleSelected(item.key)}
             className={`inline-flex max-w-full flex-col rounded-2xl border px-3 py-1.5 text-left text-sm font-black leading-tight shadow-sm transition-colors sm:text-[15px] ${
               isSelected
-                ? "border-blue-500 bg-blue-500 text-white"
+                ? "border-primary bg-primary text-white"
                 : "border-primary/20 bg-primary/10 text-ink hover:border-primary/40 hover:bg-primary/15"
             }`}
           >
             <span className="inline-flex max-w-full items-center gap-1.5">
               <span className="truncate">{item.name}</span>
-              <span className={`shrink-0 ${isSelected ? "text-white" : "text-primary"}`}>
+              <span className={`shrink-0 ${isSelected ? "text-white" : "text-link"}`}>
                 x {item.quantity}
               </span>
             </span>
             {item.notes && (
               <span
                 className={`mt-0.5 max-w-full truncate text-[11px] font-bold ${
-                  isSelected ? "text-blue-50" : "text-mute"
+                  isSelected ? "text-white/90" : "text-mute"
                 }`}
               >
                 {item.notes}

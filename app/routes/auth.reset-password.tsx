@@ -33,12 +33,6 @@ export default function ResetPasswordPage() {
       return;
     }
     
-    console.log('URL params:', window.location.search);
-    console.log('URL hash:', hash);
-    console.log('Access token:', accessToken);
-    console.log('Refresh token:', refreshToken);
-    console.log('Type:', type);
-    
     if (!accessToken) {
       setError('유효하지 않은 비밀번호 재설정 링크입니다.');
       return;
@@ -102,7 +96,7 @@ export default function ResetPasswordPage() {
   if (success) {
     return (
       <div className="min-h-screen bg-canvas flex items-center justify-center px-4">
-        <div className="max-w-md w-full bg-white rounded-2xl  p-6">
+        <div className="max-w-md w-full bg-canvas rounded-2xl  p-6">
           <div className="text-center">
             <div className="text-green-600 mb-4">
               <svg className="w-16 h-16 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -128,7 +122,7 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="min-h-screen bg-canvas flex items-center justify-center px-4">
-      <div className="max-w-md w-full bg-white rounded-2xl  p-6">
+      <div className="max-w-md w-full bg-canvas rounded-2xl  p-6">
         <h1 className="text-2xl font-bold text-ink mb-6 text-center">새 비밀번호 설정</h1>
         
         {error && (

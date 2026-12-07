@@ -243,7 +243,7 @@ export default function AdminOrdersPage() {
 
   const filteredOrders = orders.filter(order => {
     if (selectedStatus === 'inprogress') {
-      return ['pending', 'preparing', 'ready', 'completed'].includes(order.status);
+      return ['pending', 'preparing', 'ready'].includes(order.status);
     }
     if (selectedStatus === 'done') {
       return order.status === 'completed';
@@ -256,6 +256,9 @@ export default function AdminOrdersPage() {
 
   const handleFilterClick = (btn: typeof statusButtons[number]) => {
     setSelectedStatus(btn.key as any);
+    // 필터를 바꾸면 화면에 안 보이는 주문이 선택된 채로 남아 함께 삭제될 수 있으므로 선택을 비운다.
+    setSelectedIds(new Set());
+    setDeleteConfirming(false);
   };
 
   if (!mounted) return null;
@@ -285,7 +288,7 @@ export default function AdminOrdersPage() {
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="relative bg-surface-soft border-4 border-primary rounded-[32px] p-4 sm:p-6 mb-8">
+        <div className="relative mb-8 rounded-[32px] border border-hairline bg-surface-soft p-4 sm:p-6">
           <div className="flex items-start justify-between mb-4">
             <div>
               <h2 className="text-2xl sm:text-3xl font-black text-ink">주문 관리</h2>
@@ -297,7 +300,7 @@ export default function AdminOrdersPage() {
               <button
                 type="button"
                 onClick={() => setDeleteMode(true)}
-                className="ml-4 shrink-0 rounded-2xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-100"
+                className="ml-4 min-h-10 shrink-0 rounded-2xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100"
               >
                 삭제 모드
               </button>
@@ -305,9 +308,9 @@ export default function AdminOrdersPage() {
               <button
                 type="button"
                 onClick={exitDeleteMode}
-                className="ml-4 shrink-0 rounded-2xl border border-hairline bg-canvas px-3 py-2 text-xs font-bold text-body hover:bg-surface-card"
+                className="ml-4 min-h-10 shrink-0 rounded-2xl border border-hairline bg-canvas px-3 text-xs font-bold text-body hover:bg-surface-card"
               >
-                취소
+                삭제 모드 끝내기
               </button>
             )}
           </div>
@@ -335,9 +338,9 @@ export default function AdminOrdersPage() {
                       type="button"
                       onClick={handleDeleteSelected}
                       disabled={deleting}
-                      className="rounded-xl bg-red-600 px-4 py-1.5 text-sm font-black text-white hover:bg-red-700 disabled:opacity-60"
+                      className="rounded-xl bg-danger px-4 py-1.5 text-sm font-black text-white hover:bg-danger-pressed disabled:opacity-60"
                     >
-                      {deleting ? '삭제 중...' : '확인'}
+                      {deleting ? '삭제 중...' : '삭제'}
                     </button>
                     <button
                       type="button"
@@ -352,7 +355,7 @@ export default function AdminOrdersPage() {
                     type="button"
                     onClick={() => setDeleteConfirming(true)}
                     disabled={selectedIds.size === 0}
-                    className="rounded-xl bg-red-600 px-4 py-1.5 text-sm font-black text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-200"
+                    className="rounded-xl bg-danger px-4 py-1.5 text-sm font-black text-white hover:bg-danger-pressed disabled:cursor-not-allowed disabled:bg-secondary-bg disabled:text-ash"
                   >
                     선택 삭제
                   </button>
@@ -401,7 +404,7 @@ export default function AdminOrdersPage() {
                     setLoading(false);
                   }
                 }}
-                className="mt-3 rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white"
+                className="mt-3 rounded-xl bg-danger px-4 py-2 text-sm font-bold text-white"
               >
                 다시 불러오기
               </button>
@@ -445,7 +448,7 @@ export default function AdminOrdersPage() {
                       {order.status === 'pending' && (
                         <button
                           onClick={() => handleStatusChangeWithNotification(order, 'preparing')}
-                          className="px-3 py-1 bg-blue-100 text-blue-800 rounded text-xs font-bold hover:bg-blue-200"
+                          className="min-h-11 flex-1 rounded-xl bg-blue-100 px-4 text-sm font-black text-blue-800 hover:bg-blue-200"
                         >
                           제조시작
                         </button>
@@ -453,7 +456,7 @@ export default function AdminOrdersPage() {
                       {order.status === 'preparing' && (
                         <button
                           onClick={() => handleStatusChangeWithNotification(order, 'ready')}
-                          className="px-3 py-1 bg-green-100 text-green-800 rounded text-xs font-bold hover:bg-green-200"
+                          className="min-h-11 flex-1 rounded-xl bg-green-100 px-4 text-sm font-black text-green-800 hover:bg-green-200"
                         >
                           제조완료
                         </button>
@@ -461,7 +464,7 @@ export default function AdminOrdersPage() {
                       {order.status === 'ready' && (
                         <button
                           onClick={() => handleStatusChange(order.id, 'completed')}
-                          className="px-3 py-1 bg-surface-card text-ink rounded text-xs font-bold hover:bg-secondary-bg"
+                          className="min-h-11 flex-1 rounded-xl bg-secondary-bg px-4 text-sm font-black text-ink hover:bg-secondary-pressed"
                         >
                           픽업완료
                         </button>
@@ -469,7 +472,7 @@ export default function AdminOrdersPage() {
                       {order.status !== 'cancelled' && (
                         <button
                           onClick={() => handleOrderCancelClick(order)}
-                          className="px-3 py-1 bg-red-100 text-red-800 rounded text-xs font-bold hover:bg-red-200"
+                          className="min-h-11 rounded-xl bg-red-100 px-4 text-sm font-bold text-red-800 hover:bg-red-200"
                         >
                           취소
                         </button>

@@ -2,9 +2,187 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 폰트: Pin Sans 대체로 Inter + Pretendard + 시스템 폰트 fallback */
+/* 서체: Paperlogy (SIL OFL) — public/fonts 에 직접 포함해 외부 CDN 의존 없이 제공 */
+@font-face {
+  font-family: 'Paperlogy';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/Paperlogy-4Regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Paperlogy';
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/Paperlogy-5Medium.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Paperlogy';
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/Paperlogy-6SemiBold.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Paperlogy';
+  font-weight: 700 800;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/Paperlogy-7Bold.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Paperlogy';
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/Paperlogy-9Black.woff2') format('woff2');
+}
+
 html {
-  font-family: 'Inter', 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Paperlogy', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', Roboto, sans-serif;
+}
+
+/*
+ * 테마 토큰 — VS Code "Light Modern" / "Dark Modern" 색상 기준.
+ * 값은 "R G B" 형식이라 Tailwind 의 투명도 문법(bg-canvas/70 등)이 그대로 동작한다.
+ * 테마 결정: root.tsx 의 인라인 스크립트가 첫 페인트 전에 <html data-theme="light|dark"> 를 지정한다
+ * (저장된 선택이 없으면 기기 설정을 따름). 토글 UI 는 app/components/ThemeToggle.tsx.
+ */
+:root {
+  color-scheme: light;
+
+  /* 표면 */
+  --c-canvas: 255 255 255;          /* editor.background */
+  --c-surface-soft: 248 248 248;    /* sideBar.background — 페이지 배경 */
+  --c-surface-card: 242 242 242;    /* list.hoverBackground */
+  --c-field: 255 255 255;           /* input.background */
+  --c-secondary-bg: 229 229 229;    /* button.secondaryBackground */
+  --c-secondary-pressed: 204 204 204;
+  --c-surface-dark: 31 31 31;       /* 흰 글자를 올리는 강조 표면 */
+  --c-charcoal: 43 43 43;
+  --c-hairline: 206 206 204;        /* input.border */
+  --c-hairline-soft: 229 229 229;   /* panel.border */
+
+  /* 글자 */
+  --c-ink: 31 31 31;                /* settings.headerForeground */
+  --c-body: 59 59 59;               /* foreground */
+  --c-mute: 97 97 97;               /* activityBar.inactiveForeground */
+  --c-ash: 112 112 112;
+  --c-stone: 204 204 204;
+
+  /* 강조 */
+  --c-primary: 0 95 184;            /* button.background */
+  --c-primary-pressed: 2 88 168;    /* button.hoverBackground */
+  --c-link: 0 95 184;               /* textLink.foreground */
+  --c-focus: 0 95 184;              /* focusBorder */
+
+  /* 상태(단색 버튼) */
+  --c-danger: 196 43 28;
+  --c-danger-pressed: 173 7 7;
+  --c-success: 35 134 54;
+  --c-success-pressed: 29 112 45;
+  --c-error: 196 43 28;
+
+  /* 상태 팔레트 — 옅은 배경(50~200) / 테두리(300~400) / 글자(500~800) */
+  --c-red-50: 253 243 243;
+  --c-red-100: 251 229 229;
+  --c-red-200: 246 204 204;
+  --c-red-300: 235 164 164;
+  --c-red-400: 224 108 108;
+  --c-red-500: 229 20 0;
+  --c-red-600: 205 49 49;
+  --c-red-700: 173 7 7;
+  --c-red-800: 138 12 12;
+
+  --c-green-50: 241 248 241;
+  --c-green-100: 221 240 221;
+  --c-green-200: 191 227 191;
+  --c-green-400: 107 191 110;
+  --c-green-500: 46 160 67;
+  --c-green-600: 40 124 45;
+  --c-green-700: 36 107 40;
+  --c-green-800: 31 90 34;
+
+  --c-blue-50: 239 246 252;
+  --c-blue-100: 220 235 248;
+  --c-blue-200: 189 217 242;
+  --c-blue-400: 26 133 255;
+  --c-blue-700: 0 95 184;
+  --c-blue-800: 11 74 138;
+
+  --c-yellow-50: 253 249 227;
+  --c-yellow-100: 249 240 196;
+  --c-yellow-200: 238 221 138;
+  --c-yellow-700: 137 85 3;
+  --c-yellow-800: 111 68 0;
+
+  --bottom-nav-base-height: 80px;
+  --bottom-nav-height: calc(var(--bottom-nav-base-height) + env(safe-area-inset-bottom, 0px));
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --c-canvas: 31 31 31;             /* editor.background */
+  --c-surface-soft: 24 24 24;       /* sideBar.background — 페이지 배경 */
+  --c-surface-card: 42 42 42;
+  --c-field: 49 49 49;              /* input.background */
+  --c-secondary-bg: 49 49 49;       /* button.secondaryBackground */
+  --c-secondary-pressed: 60 60 60;  /* button.secondaryHoverBackground */
+  --c-surface-dark: 49 49 49;
+  --c-charcoal: 43 43 43;
+  --c-hairline: 60 60 60;           /* input.border */
+  --c-hairline-soft: 43 43 43;      /* panel.border */
+
+  --c-ink: 248 248 248;
+  --c-body: 204 204 204;            /* foreground */
+  --c-mute: 157 157 157;            /* descriptionForeground */
+  --c-ash: 152 152 152;             /* input.placeholderForeground */
+  --c-stone: 97 97 97;              /* badge.background */
+
+  --c-primary: 0 120 212;           /* button.background */
+  --c-primary-pressed: 2 110 193;   /* button.hoverBackground */
+  --c-link: 77 170 252;             /* textLink.foreground */
+  --c-focus: 0 120 212;             /* focusBorder */
+
+  --c-danger: 196 43 28;
+  --c-danger-pressed: 168 34 21;
+  --c-success: 35 134 54;
+  --c-success-pressed: 29 112 45;
+  --c-error: 248 81 73;             /* errorForeground */
+
+  --c-red-50: 43 24 24;
+  --c-red-100: 58 26 26;
+  --c-red-200: 90 29 29;            /* inputValidation.errorBackground */
+  --c-red-300: 125 42 36;
+  --c-red-400: 190 58 46;
+  --c-red-500: 248 81 73;
+  --c-red-600: 248 81 73;
+  --c-red-700: 244 135 113;
+  --c-red-800: 255 161 152;
+
+  --c-green-50: 20 38 26;
+  --c-green-100: 27 51 35;
+  --c-green-200: 36 71 47;
+  --c-green-400: 46 160 67;
+  --c-green-500: 46 160 67;
+  --c-green-600: 63 185 80;
+  --c-green-700: 115 201 145;
+  --c-green-800: 155 221 176;
+
+  --c-blue-50: 16 38 58;
+  --c-blue-100: 4 57 94;            /* list.activeSelectionBackground */
+  --c-blue-200: 10 75 122;
+  --c-blue-400: 55 148 255;
+  --c-blue-700: 77 170 252;
+  --c-blue-800: 117 190 255;
+
+  --c-yellow-50: 43 36 8;
+  --c-yellow-100: 53 42 5;          /* inputValidation.warningBackground */
+  --c-yellow-200: 92 74 11;
+  --c-yellow-700: 204 167 0;
+  --c-yellow-800: 226 192 141;
 }
 
 html,
@@ -12,9 +190,9 @@ body {
   @apply bg-surface-soft text-body antialiased;
 }
 
-:root {
-  --bottom-nav-base-height: 80px;
-  --bottom-nav-height: calc(var(--bottom-nav-base-height) + env(safe-area-inset-bottom, 0px));
+/* 갈색 로고는 어두운 배경에서 묻히므로 다크 테마에서만 밝기를 올린다 */
+[data-theme="dark"] .brand-logo {
+  filter: brightness(1.5) saturate(0.9);
 }
 
 body {
@@ -37,7 +215,7 @@ body {
   z-index: 70;
   height: var(--bottom-nav-height);
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: #fff;
+  background: rgb(var(--c-canvas));
   transform: translateZ(0);
   backface-visibility: hidden;
   will-change: transform;

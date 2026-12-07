@@ -142,7 +142,7 @@ CREATE TABLE order_items (
 );
 
 -- 기본 메뉴 데이터 추가 (선택사항)
--- init_menus.sql 파일을 참조하여 기본 메뉴 데이터를 추가할 수 있습니다.
+-- supabase/sql/init_menus.sql 파일을 참조하여 기본 메뉴 데이터를 추가할 수 있습니다.
 ```
 
 #### 4.2. OAuth 설정 (구글 로그인)
@@ -218,10 +218,10 @@ ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 
 #### 4.4. 기본 메뉴 데이터 추가 (선택사항)
 
-기본 메뉴 데이터를 추가하려면 `init_menus_with_images.sql` 파일의 내용을 Supabase SQL 편집기에서 실행하세요:
+기본 메뉴 데이터를 추가하려면 `supabase/sql/init_menus_with_images.sql` 파일의 내용을 Supabase SQL 편집기에서 실행하세요:
 
 ```sql
--- init_menus_with_images.sql 파일의 내용을 복사하여 실행
+-- supabase/sql/init_menus_with_images.sql 파일의 내용을 복사하여 실행
 -- 이 파일에는 이미지 URL이 포함된 메뉴 데이터가 있습니다
 ```
 

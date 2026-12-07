@@ -20,7 +20,7 @@ export function OrderListSkeleton() {
         {/* 주문 카드 스켈레톤 */}
         <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-8">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="bg-white rounded-[32px]  p-6 animate-pulse">
+            <div key={i} className="bg-canvas rounded-[32px]  p-6 animate-pulse">
               <div className="flex justify-between items-start mb-4">
                 <div>
                   <div className="h-6 bg-secondary-bg rounded w-32 mb-2"></div>
@@ -66,7 +66,7 @@ export function MenuListSkeleton() {
         {/* 메뉴 그리드 스켈레톤 */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
           {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-            <div key={i} className="bg-white rounded-[32px]  overflow-hidden animate-pulse">
+            <div key={i} className="bg-canvas rounded-[32px]  overflow-hidden animate-pulse">
               <div className="h-48 bg-secondary-bg"></div>
               <div className="p-6">
                 <div className="h-6 bg-secondary-bg rounded w-3/4 mb-2"></div>
@@ -150,7 +150,7 @@ export function HomeSkeleton() {
         {/* 통계 카드 스켈레톤 */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-12">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="bg-white/70 backdrop-blur-sm rounded-2xl p-6 animate-pulse">
+            <div key={i} className="bg-canvas/70 backdrop-blur-sm rounded-2xl p-6 animate-pulse">
               <div className="text-center">
                 <div className="w-12 h-12 bg-secondary-bg rounded-full mx-auto mb-3"></div>
                 <div className="h-4 bg-secondary-bg rounded w-16 mx-auto mb-2"></div>
@@ -165,7 +165,7 @@ export function HomeSkeleton() {
           <div className="h-8 bg-secondary-bg rounded w-32 mb-6"></div>
           <div className="grid grid-cols-2 gap-4">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="bg-white/70 backdrop-blur-sm rounded-2xl p-4 h-32">
+              <div key={i} className="bg-canvas/70 backdrop-blur-sm rounded-2xl p-4 h-32">
                 <div className="text-center mb-3">
                   <div className="w-8 h-8 bg-secondary-bg rounded-full mx-auto mb-2"></div>
                   <div className="h-4 bg-secondary-bg rounded w-16 mx-auto"></div>

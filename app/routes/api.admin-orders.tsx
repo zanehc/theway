@@ -1,8 +1,8 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
-import { createClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import webpush from "web-push";
-import { createServerSupabaseClient } from "~/lib/supabase";
+import { requireRole } from "~/lib/auth.server";
 
 if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
   webpush.setVapidDetails(
@@ -13,48 +13,11 @@ if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
 }
 
 async function requireAdmin(request: Request) {
-  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) {
-    return { error: json({ error: "인증 정보가 없습니다.", orders: [] }, { status: 401 }) };
+  const auth = await requireRole(request, ["admin", "staff"]);
+  if (!auth.ok) {
+    return { error: json({ error: auth.message, orders: [] }, { status: auth.status }) };
   }
-
-  const supabaseUrl = process.env.SUPABASE_URL || "";
-  const anonKey = process.env.SUPABASE_ANON_KEY || "";
-
-  if (!supabaseUrl || !anonKey) {
-    return { error: json({ error: "Supabase 환경 변수가 설정되지 않았습니다.", orders: [] }, { status: 500 }) };
-  }
-
-  const authSupabase = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
-  const { data: authData, error: authError } = await authSupabase.auth.getUser(token);
-  if (authError || !authData.user) {
-    return { error: json({ error: "로그인이 만료되었습니다.", orders: [] }, { status: 401 }) };
-  }
-
-  const { data: userData, error: roleError } = await authSupabase
-    .from("users")
-    .select("role")
-    .eq("id", authData.user.id)
-    .single();
-
-  if (roleError) {
-    console.error("API admin role check failed:", roleError);
-    return { error: json({ error: "관리자 권한 확인에 실패했습니다.", orders: [] }, { status: 500 }) };
-  }
-
-  if (userData?.role !== "admin" && userData?.role !== "staff") {
-    return { error: json({ error: "관리자 권한이 필요합니다.", orders: [] }, { status: 403 }) };
-  }
-
-  const supabase = process.env.SUPABASE_SERVICE_ROLE_KEY
-    ? createServerSupabaseClient()
-    : authSupabase;
-
-  return { supabase, user: authData.user };
+  return { supabase: auth.db, user: auth.user };
 }
 
 function getOrderNumberLabel(order: { id?: string | null; order_number?: string | null }) {
@@ -80,7 +43,7 @@ function getStatusMessage(orderNumber: string, status: string, cancellationReaso
 }
 
 async function createNotification(
-  supabase: ReturnType<typeof createServerSupabaseClient>,
+  supabase: SupabaseClient,
   notification: { user_id: string; order_id: string; type: string; message: string }
 ) {
   const { error } = await supabase.from("notifications").insert(notification);
@@ -90,7 +53,7 @@ async function createNotification(
 }
 
 async function sendWebPush(
-  supabase: ReturnType<typeof createServerSupabaseClient>,
+  supabase: SupabaseClient,
   userId: string,
   payload: { title: string; body: string; orderId: string; url: string; tag?: string }
 ) {
@@ -126,7 +89,7 @@ function normalizeProfileValue(value: unknown) {
 }
 
 async function getNotificationRecipientIds(
-  supabase: ReturnType<typeof createServerSupabaseClient>,
+  supabase: SupabaseClient,
   order: { user_id?: string | null; customer_name?: string | null; church_group?: string | null }
 ) {
   const recipientIds = new Set<string>();
@@ -154,7 +117,7 @@ async function getNotificationRecipientIds(
 }
 
 async function notifyOrderRecipients(
-  supabase: ReturnType<typeof createServerSupabaseClient>,
+  supabase: SupabaseClient,
   order: { user_id?: string | null; customer_name?: string | null; church_group?: string | null },
   notification: { order_id: string; type: string; message: string },
   pushPayload: { title: string; body: string; orderId: string; url: string; tag?: string }

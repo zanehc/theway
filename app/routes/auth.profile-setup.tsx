@@ -23,7 +23,7 @@ export default function ProfileSetup() {
 
           // 기존 프로필 확인
           const profileRes = session?.access_token
-            ? await fetch(`/api/profile-load?email=${encodeURIComponent(user.email || '')}`, {
+            ? await fetch('/api/profile-load', {
                 headers: { Authorization: `Bearer ${session.access_token}` },
                 cache: 'no-store',
               })
@@ -124,7 +124,7 @@ export default function ProfileSetup() {
 
   return (
     <div className="min-h-screen bg-surface-soft flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-large p-8 w-full max-w-md">
+      <div className="bg-canvas rounded-2xl shadow-large p-8 w-full max-w-md">
         <div className="text-center mb-8">
           <div className="text-5xl mb-4">☕</div>
           <h1 className="text-2xl sm:text-3xl font-black text-ink mb-2">
@@ -158,7 +158,7 @@ export default function ProfileSetup() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-4 py-3 border border-hairline rounded-2xl text-lg font-medium bg-white text-black focus:outline-none focus:ring-2 focus:ring-focus-outer focus:border-transparent transition-all duration-300"
+              className="w-full px-4 py-3 border border-hairline rounded-2xl text-lg font-medium bg-field text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer focus:border-transparent transition-all duration-300"
               placeholder="이름을 입력하세요"
               required
             />
@@ -172,7 +172,7 @@ export default function ProfileSetup() {
               type="text"
               value={churchGroup}
               onChange={(e) => setChurchGroup(e.target.value)}
-              className="w-full px-4 py-3 border border-hairline rounded-2xl text-lg font-medium bg-white text-black focus:outline-none focus:ring-2 focus:ring-focus-outer focus:border-transparent transition-all duration-300"
+              className="w-full px-4 py-3 border border-hairline rounded-2xl text-lg font-medium bg-field text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer focus:border-transparent transition-all duration-300"
               placeholder="예: 1목장, 청년부 등"
               required
             />

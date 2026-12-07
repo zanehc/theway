@@ -29,7 +29,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-surface-soft flex items-center justify-center px-4 pb-20">
       <div className="max-w-md w-full">
-        <div className="bg-white rounded-2xl  p-8 border border-hairline-soft">
+        <div className="bg-canvas rounded-2xl  p-8 border border-hairline-soft">
           <div className="text-center mb-8">
             <h1 className="text-3xl font-black text-ink mb-2">길을여는교회</h1>
             <h2 className="text-2xl font-bold text-mute mb-4">이음카페</h2>

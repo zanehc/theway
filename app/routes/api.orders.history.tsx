@@ -1,37 +1,7 @@
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
-import { createClient } from "@supabase/supabase-js";
-
-function getUserIdFromJWT(token: string): string | null {
-  try {
-    const base64Payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(Buffer.from(base64Payload, "base64").toString("utf-8"));
-    return typeof payload.sub === "string" ? payload.sub : null;
-  } catch {
-    return null;
-  }
-}
-
-function getEmailFromJWT(token: string): string {
-  try {
-    const base64Payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(Buffer.from(base64Payload, "base64").toString("utf-8"));
-    return typeof payload.email === "string" ? payload.email : "";
-  } catch {
-    return "";
-  }
-}
-
-function getMetadataNameFromJWT(token: string): string {
-  try {
-    const base64Payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(Buffer.from(base64Payload, "base64").toString("utf-8"));
-    const metadata = payload.user_metadata || {};
-    return normalizeProfileValue(metadata.full_name || metadata.name || metadata.nickname);
-  } catch {
-    return "";
-  }
-}
+import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { getMetadataName, requireUser } from "~/lib/auth.server";
 
 const ORDER_SELECT = `
   id,
@@ -65,12 +35,12 @@ function isCompleteProfile(profile: any) {
 }
 
 async function resolveUserProfile(
-  serviceClient: ReturnType<typeof createClient>,
-  userId: string,
-  token: string
+  serviceClient: SupabaseClient,
+  user: User
 ) {
-  const email = getEmailFromJWT(token);
-  const metadataName = getMetadataNameFromJWT(token);
+  const userId = user.id;
+  const email = user.email || "";
+  const metadataName = getMetadataName(user);
 
   const { data: byId, error: byIdError } = await serviceClient
     .from("users")
@@ -192,37 +162,22 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const limit = Number.isFinite(requestedLimit)
     ? Math.min(Math.max(Math.floor(requestedLimit), 1), 200)
     : 30;
-  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
-
-  if (!token) {
-    return json({ error: "인증 정보가 없습니다.", orders: [] }, { status: 401 });
+  const auth = await requireUser(request);
+  if (!auth.ok) {
+    return json({ error: auth.message, orders: [] }, { status: auth.status });
   }
 
-  const userId = getUserIdFromJWT(token);
-  if (!userId) {
-    return json({ error: "토큰이 유효하지 않습니다.", orders: [] }, { status: 401 });
-  }
+  const userId = auth.user.id;
+  const serviceClient = auth.db;
 
-  console.log("[orders/history] userId:", userId);
-
-  // 관리자 여부를 service role로 확인 (RLS 무관하게 역할 조회)
-  const serviceClient = createClient(
-    process.env.SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false, autoRefreshToken: false } }
-  );
-
-  const { profile, error: profileError } = await resolveUserProfile(serviceClient, userId, token);
-
-  console.log("[orders/history] profile:", profile, "profileError:", profileError);
+  const { profile, error: profileError } = await resolveUserProfile(serviceClient, auth.user);
 
   if (profileError) {
-    console.error("[orders/history] service role key 오류 or users 테이블 접근 불가:", profileError);
-    return json({ error: "역할 확인에 실패했습니다. SUPABASE_SERVICE_ROLE_KEY를 확인하세요.", orders: [] }, { status: 500 });
+    console.error("[orders/history] users 테이블 조회 실패:", profileError);
+    return json({ error: "역할 확인에 실패했습니다.", orders: [] }, { status: 500 });
   }
 
   const isAdmin = profile?.role === "admin" || profile?.role === "staff";
-  console.log("[orders/history] isAdmin:", isAdmin);
 
   // 관리자/스태프: 전체 주문 조회 (service role, RLS 우회)
   // 일반 고객: 본인 주문만 (anon key + JWT)
@@ -232,8 +187,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
       .select(ORDER_SELECT)
       .order("created_at", { ascending: false })
       .limit(limit);
-
-    console.log("[orders/history] admin query result count:", data?.length, "error:", error);
 
     if (error) {
       console.error("Admin order history error:", error);

@@ -49,7 +49,7 @@ export default function AuthCallback() {
 
   return (
     <div className="min-h-screen bg-surface-soft flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl p-8 w-full max-w-xs text-center">
+      <div className="bg-canvas rounded-2xl p-8 w-full max-w-xs text-center">
         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary mx-auto mb-3" />
         <p className="text-body text-sm font-medium">로그인 중...</p>
       </div>

@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate, useFetcher } from "@remix-run/react";
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "~/lib/supabase";
+import { useDialog } from "~/hooks/useDialog";
 
 interface BottomNavigationProps {
   user: any;
@@ -10,13 +11,10 @@ export default function BottomNavigation({ user }: BottomNavigationProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const loginDialogProps = useDialog(showLoginModal, () => setShowLoginModal(false));
   
   const recentFetcher = useFetcher();
   const ordersFetcher = useFetcher();
-
-  useEffect(() => {
-    console.log('📱 BottomNavigation - Props 업데이트:', { user: user?.email || 'null' });
-  }, [user]);
 
   const prefetchTabData = useCallback((path: string) => {
     if (!user) return;
@@ -140,10 +138,14 @@ export default function BottomNavigation({ user }: BottomNavigationProps) {
     <>
       {/* 로그인 모달 */}
       {showLoginModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl p-6 mx-4 max-w-sm w-full">
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50">
+          <div
+            {...loginDialogProps}
+            aria-labelledby="login-required-title"
+            className="mx-4 w-full max-w-sm rounded-2xl bg-canvas p-6 shadow-large focus:outline-none"
+          >
             <div className="text-center">
-              <h3 className="text-lg font-bold text-ink mb-4">로그인이 필요합니다</h3>
+              <h3 id="login-required-title" className="text-lg font-bold text-ink mb-4">로그인이 필요합니다</h3>
               <p className="text-mute mb-6">
                 이 기능을 사용하려면 로그인해주세요.
               </p>
@@ -153,13 +155,13 @@ export default function BottomNavigation({ user }: BottomNavigationProps) {
                     setShowLoginModal(false);
                     navigate("/other");
                   }}
-                  className="flex-1 bg-primary text-white py-2 px-4 rounded-2xl font-bold hover:bg-primary-pressed"
+                  className="h-11 flex-1 rounded-2xl bg-primary px-4 font-bold text-white hover:bg-primary-pressed"
                 >
                   로그인하기
                 </button>
                 <button
                   onClick={() => setShowLoginModal(false)}
-                  className="flex-1 bg-secondary-bg text-body py-2 px-4 rounded-2xl font-bold hover:bg-secondary-pressed"
+                  className="h-11 flex-1 rounded-2xl bg-secondary-bg px-4 font-bold text-body hover:bg-secondary-pressed"
                 >
                   취소
                 </button>
@@ -180,16 +182,17 @@ export default function BottomNavigation({ user }: BottomNavigationProps) {
                 prefetch="intent"
                 onClick={(e) => handleNavClick(item, e)}
                 onMouseEnter={() => handleNavHover(item.path)}
+                aria-current={active ? "page" : undefined}
                 className={`flex min-w-0 flex-1 flex-col items-center justify-center px-3 transition-colors duration-200 ${
                   active
-                    ? "text-primary"
+                    ? "text-link"
                     : "text-mute hover:text-body"
                 }`}
               >
-                <div className={`${active ? "text-primary" : "text-mute"}`}>
+                <div className={`${active ? "text-link" : "text-mute"}`}>
                   {item.icon}
                 </div>
-                <span className={`text-xs mt-1 ${active ? "text-primary" : "text-mute"}`}>
+                <span className={`text-xs mt-1 ${active ? "text-link" : "text-mute"}`}>
                   {item.label}
                 </span>
               </Link>

@@ -292,8 +292,7 @@ export default function OrdersHistoryPage() {
       const orderItems = order.order_items.map((item: any) => ({
         menu_id: item.menu_id,
         quantity: item.quantity,
-        unit_price: item.unit_price ?? item.price ?? (item.menu?.price ?? 0),
-        menu_name: item.menu_name
+        notes: item.notes ?? null,
       }));
       localStorage.setItem('quickOrderItems', JSON.stringify(orderItems));
       navigate('/orders/new');
@@ -332,7 +331,7 @@ export default function OrdersHistoryPage() {
       );
     }
 
-    const actionButtonClass = "min-h-10 rounded-xl px-2 py-2 text-xs font-black transition-colors sm:text-[13px]";
+    const actionButtonClass = "min-h-11 rounded-xl px-2 py-2 text-xs font-black transition-colors sm:text-[13px]";
 
     return (
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-1.5">
@@ -414,7 +413,7 @@ export default function OrdersHistoryPage() {
           </div>
           <div className="space-y-4">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="bg-white rounded-2xl p-4 sm:p-6">
+              <div key={i} className="bg-canvas rounded-2xl p-4 sm:p-6">
                 <div className="flex justify-between items-start mb-4">
                   <div className="space-y-2">
                     <div className="h-5 bg-secondary-bg rounded w-32 animate-pulse"></div>
@@ -486,7 +485,7 @@ export default function OrdersHistoryPage() {
           </div>
         )}
 
-        <div className="relative bg-surface-soft border-4 border-primary rounded-[32px] p-4 sm:p-6 mb-8">
+        <div className="relative mb-8 rounded-[32px] border border-hairline bg-surface-soft p-4 sm:p-6">
           <div className="flex flex-col items-center mb-4">
             <h2 className="text-xl sm:text-2xl font-black text-ink">
               {activeTab === 'dashboard' ? '주문 대시보드' : '주문 내역'}
@@ -508,7 +507,7 @@ export default function OrdersHistoryPage() {
                   await refreshOrders();
                   setLoading(false);
                 }}
-                className="mt-3 rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white"
+                className="mt-3 rounded-xl bg-danger px-4 py-2 text-sm font-bold text-white"
               >
                 다시 불러오기
               </button>
@@ -562,43 +561,43 @@ export default function OrdersHistoryPage() {
                             {order.status === 'pending' && (
                               cancelConfirmId === order.id ? (
                                 <div className="col-span-2 rounded-xl border border-red-200 bg-red-50 p-2">
-                                  <span className="mb-1 block text-center text-[11px] font-bold text-red-700">취소할까요?</span>
-                                  <div className="grid grid-cols-2 gap-1">
+                                  <span className="mb-2 block text-center text-xs font-bold text-red-700">이 주문을 취소할까요?</span>
+                                  <div className="grid grid-cols-2 gap-2">
                                   <button
                                     onClick={() => handleCustomerCancel(order.id)}
                                     disabled={cancellingId === order.id}
-                                      className="rounded-lg bg-red-600 px-2 py-1 text-[11px] font-black text-white hover:bg-red-700 disabled:opacity-60"
+                                      className="min-h-11 rounded-xl bg-danger px-2 text-xs font-black text-white hover:bg-danger-pressed disabled:opacity-60"
                                   >
-                                    {cancellingId === order.id ? '처리중' : '확인'}
+                                    {cancellingId === order.id ? '처리중' : '주문 취소'}
                                   </button>
                                   <button
                                     onClick={() => setCancelConfirmId(null)}
-                                      className="rounded-lg bg-surface-card px-2 py-1 text-[11px] font-bold text-body hover:bg-secondary-bg"
+                                      className="min-h-11 rounded-xl bg-surface-card px-2 text-xs font-bold text-body hover:bg-secondary-bg"
                                   >
-                                      취소
+                                      아니오
                                   </button>
                                   </div>
                                 </div>
                               ) : (
                                 <button
                                   onClick={() => setCancelConfirmId(order.id)}
-                                  className="rounded-xl bg-surface-card px-3 py-2 text-xs font-bold text-mute hover:bg-secondary-bg"
+                                  className="min-h-11 rounded-xl bg-surface-card px-3 text-xs font-bold text-body hover:bg-secondary-bg"
                                 >
-                                  취소
+                                  주문 취소
                                 </button>
                               )
                             )}
                             {order.status === 'pending' && (
                               <button
                                 onClick={() => handleEditOrder(order)}
-                                className="rounded-xl bg-blue-100 px-3 py-2 text-xs font-black text-blue-800 hover:bg-blue-200"
+                                className="min-h-11 rounded-xl bg-secondary-bg px-3 text-xs font-black text-ink hover:bg-secondary-pressed"
                               >
                                 수정
                               </button>
                             )}
                             <button
                               onClick={() => handleQuickOrder(order)}
-                              className="col-span-2 rounded-xl bg-red-100 px-3 py-2 text-xs font-bold text-red-800 hover:bg-red-200"
+                              className="col-span-2 min-h-11 rounded-xl bg-primary px-3 text-sm font-black text-white hover:bg-primary-pressed"
                             >
                               빠른주문
                             </button>
@@ -698,17 +697,17 @@ export default function OrdersHistoryPage() {
                                 {order.status === 'pending' && (
                                   cancelConfirmId === order.id ? (
                                     <div className="flex items-center gap-1">
-                                      <span className="text-[11px] font-bold text-red-700">취소?</span>
+                                      <span className="text-xs font-bold text-red-700">취소할까요?</span>
                                       <button
                                         onClick={() => handleCustomerCancel(order.id)}
                                         disabled={cancellingId === order.id}
-                                        className="px-2 py-1 bg-red-600 text-white rounded text-[11px] font-black hover:bg-red-700 disabled:opacity-60"
+                                        className="min-h-9 rounded-lg bg-danger px-3 text-xs font-black text-white hover:bg-danger-pressed disabled:opacity-60"
                                       >
-                                        {cancellingId === order.id ? '처리중' : '확인'}
+                                        {cancellingId === order.id ? '처리중' : '주문 취소'}
                                       </button>
                                       <button
                                         onClick={() => setCancelConfirmId(null)}
-                                        className="px-2 py-1 bg-surface-card text-body rounded text-[11px] font-bold hover:bg-secondary-bg"
+                                        className="min-h-9 rounded-lg bg-surface-card px-3 text-xs font-bold text-body hover:bg-secondary-bg"
                                       >
                                         아니오
                                       </button>
@@ -716,23 +715,23 @@ export default function OrdersHistoryPage() {
                                   ) : (
                                     <button
                                       onClick={() => setCancelConfirmId(order.id)}
-                                      className="px-2 py-1 bg-surface-card text-mute rounded text-xs font-bold hover:bg-secondary-bg"
+                                      className="min-h-9 w-full rounded-lg bg-surface-card px-3 text-xs font-bold text-body hover:bg-secondary-bg"
                                     >
-                                      취소
+                                      주문 취소
                                     </button>
                                   )
                                 )}
                                 {order.status === 'pending' && (
                                   <button
                                     onClick={() => handleEditOrder(order)}
-                                    className="px-3 py-1.5 bg-blue-100 text-blue-800 rounded text-xs font-black hover:bg-blue-200"
+                                    className="min-h-9 w-full rounded-lg bg-secondary-bg px-3 text-xs font-black text-ink hover:bg-secondary-pressed"
                                   >
                                     수정
                                   </button>
                                 )}
                                 <button
                                   onClick={() => handleQuickOrder(order)}
-                                  className="px-2 py-1 bg-red-100 text-red-800 rounded text-xs font-bold hover:bg-red-200"
+                                  className="min-h-9 w-full rounded-lg bg-primary px-3 text-xs font-black text-white hover:bg-primary-pressed"
                                 >
                                   빠른주문
                                 </button>

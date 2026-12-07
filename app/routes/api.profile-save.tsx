@@ -1,16 +1,7 @@
 import type { ActionFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
-import { createClient } from "@supabase/supabase-js";
-
-function getUserIdFromJWT(token: string): string | null {
-  try {
-    const base64Payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(Buffer.from(base64Payload, "base64").toString("utf-8"));
-    return typeof payload.sub === "string" ? payload.sub : null;
-  } catch {
-    return null;
-  }
-}
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { requireUser } from "~/lib/auth.server";
 
 function isCompleteProfile(profile: any) {
   return Boolean(
@@ -32,7 +23,7 @@ function pickBestProfile(rows: any[] | null | undefined, userId: string) {
 }
 
 async function insertCurrentProfile(
-  db: ReturnType<typeof createClient>,
+  db: SupabaseClient,
   payload: { userId: string; email: string; name: string; churchGroup: string }
 ) {
   const { error } = await db
@@ -56,17 +47,17 @@ export async function action({ request }: ActionFunctionArgs) {
     return json({ error: "Method not allowed" }, { status: 405 });
   }
 
-  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) {
-    return json({ error: "인증 정보가 없습니다." }, { status: 401 });
+  const auth = await requireUser(request);
+  if (!auth.ok) {
+    return json({ error: auth.message }, { status: auth.status });
   }
 
-  const userId = getUserIdFromJWT(token);
-  if (!userId) {
-    return json({ error: "토큰이 유효하지 않습니다." }, { status: 401 });
-  }
+  // 이메일은 요청 값이 아니라 검증된 토큰의 값만 쓴다 (남의 이메일로 프로필을 덮어쓰지 못하게).
+  const userId = auth.user.id;
+  const email = auth.user.email || "";
+  const db = auth.db;
 
-  let body: { name?: string; church_group?: string; email?: string };
+  let body: { name?: string; church_group?: string };
   try {
     body = await request.json();
   } catch {
@@ -79,18 +70,6 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!name || !churchGroup) {
     return json({ error: "이름과 소속 목장을 모두 입력해주세요." }, { status: 400 });
   }
-
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !serviceKey) {
-    return json({ error: "서버 설정 오류입니다. (service key 미설정)" }, { status: 500 });
-  }
-
-  // service role — RLS 무관하게 모든 row 접근 가능
-  const db = createClient(supabaseUrl, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 
   // 1) 현재 UUID로 row 존재 여부 확인
   const { data: existingById } = await db
@@ -113,11 +92,11 @@ export async function action({ request }: ActionFunctionArgs) {
   }
 
   // 2) 현재 UUID로 row 없음 → 이메일로 기존 row 탐색 (다른 OAuth 제공자로 가입한 동일인)
-  if (body.email) {
+  if (email) {
     const { data: existingByEmail, error: emailLookupError } = await db
       .from("users")
       .select("id, name, church_group")
-      .eq("email", body.email)
+      .eq("email", email)
       .limit(10);
 
     if (emailLookupError) {
@@ -139,7 +118,7 @@ export async function action({ request }: ActionFunctionArgs) {
       if (emailProfile.id !== userId) {
         await insertCurrentProfile(db, {
           userId,
-          email: body.email || "",
+          email,
           name,
           churchGroup,
         });
@@ -175,7 +154,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (nameProfile.id !== userId) {
       await insertCurrentProfile(db, {
         userId,
-        email: body.email || "",
+        email,
         name,
         churchGroup,
       });
@@ -189,7 +168,7 @@ export async function action({ request }: ActionFunctionArgs) {
     .from("users")
     .insert({
       id: userId,
-      email: body.email || "",
+      email,
       name,
       church_group: churchGroup,
       role: "customer",

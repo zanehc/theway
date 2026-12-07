@@ -1,4 +1,10 @@
 /** @type {import('tailwindcss').Config} */
+
+// 색상은 app/tailwind.css 의 CSS 변수(VS Code Light Modern / Dark Modern)를 참조한다.
+const token = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
+const scale = (name, shades) =>
+  Object.fromEntries(shades.map((shade) => [shade, token(`${name}-${shade}`)]));
+
 module.exports = {
   content: [
     "./app/**/*.{js,jsx,ts,tsx}",
@@ -7,60 +13,44 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        primary: '#e60023',
-        'primary-pressed': '#cc001f',
-        canvas: '#ffffff',
-        'surface-soft': '#fbfbf9',
-        'surface-card': '#f6f6f3',
-        'secondary-bg': '#e5e5e0',
-        'secondary-pressed': '#c8c8c1',
-        'surface-dark': '#262622',
-        hairline: '#dadad3',
-        'hairline-soft': '#e5e5e0',
-        ink: '#000000',
-        'ink-soft': '#211922',
-        body: '#33332e',
-        charcoal: '#262622',
-        mute: '#62625b',
-        ash: '#91918c',
-        stone: '#c8c8c1',
-        error: '#9e0a0a',
-        'error-deep': '#cc001f',
-        'success-deep': '#103c25',
-        'success-pale': '#c7f0da',
-        'focus-outer': '#435ee5',
-        'focus-inner': '#ffffff',
-        // Backward-compatible aliases mapped onto the Pinterest-inspired system.
-        'wine': {
-          50: '#fbfbf9',
-          100: '#f6f6f3',
-          200: '#e5e5e0',
-          300: '#c8c8c1',
-          400: '#91918c',
-          500: '#62625b',
-          600: '#e60023',
-          700: '#cc001f',
-          800: '#000000',
-          900: '#211922',
-          950: '#262622',
-        },
-        'ivory': {
-          50: '#ffffff',
-          100: '#fbfbf9',
-          200: '#f6f6f3',
-          300: '#e5e5e0',
-          400: '#dadad3',
-          500: '#c8c8c1',
-          600: '#91918c',
-          700: '#62625b',
-          800: '#33332e',
-          900: '#211922',
-          950: '#000000',
-        }
+        // 표면
+        canvas: token('canvas'),
+        'surface-soft': token('surface-soft'),
+        'surface-card': token('surface-card'),
+        field: token('field'),
+        'secondary-bg': token('secondary-bg'),
+        'secondary-pressed': token('secondary-pressed'),
+        'surface-dark': token('surface-dark'),
+        charcoal: token('charcoal'),
+        hairline: token('hairline'),
+        'hairline-soft': token('hairline-soft'),
+        // 글자
+        ink: token('ink'),
+        'ink-soft': token('ink'),
+        body: token('body'),
+        mute: token('mute'),
+        ash: token('ash'),
+        stone: token('stone'),
+        // 강조
+        primary: token('primary'),
+        'primary-pressed': token('primary-pressed'),
+        link: token('link'),
+        'focus-outer': token('focus'),
+        // 상태 — 흰 글자를 올리는 단색 버튼용
+        danger: token('danger'),
+        'danger-pressed': token('danger-pressed'),
+        success: token('success'),
+        'success-pressed': token('success-pressed'),
+        error: token('error'),
+        // 상태 팔레트 — 옅은 배경/테두리/글자. 테마에 따라 명암이 뒤집힌다.
+        red: scale('red', [50, 100, 200, 300, 400, 500, 600, 700, 800]),
+        green: scale('green', [50, 100, 200, 400, 500, 600, 700, 800]),
+        blue: scale('blue', [50, 100, 200, 400, 700, 800]),
+        yellow: scale('yellow', [50, 100, 200, 700, 800]),
       },
       fontFamily: {
-        sans: ['Inter', 'Pretendard', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
-        display: ['Inter', 'Pretendard', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
+        sans: ['Paperlogy', 'Pretendard', '-apple-system', 'BlinkMacSystemFont', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', 'Roboto', 'sans-serif'],
+        display: ['Paperlogy', 'Pretendard', '-apple-system', 'BlinkMacSystemFont', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
       fontSize: {
         'xs': ['0.75rem', { lineHeight: '1rem' }],
@@ -73,6 +63,10 @@ module.exports = {
         '4xl': ['2.25rem', { lineHeight: '2.5rem' }],
         '5xl': ['3rem', { lineHeight: '1' }],
         '6xl': ['3.75rem', { lineHeight: '1' }],
+      },
+      // A bare `border` / `border-b` follows the theme instead of Tailwind's fixed light gray.
+      borderColor: {
+        DEFAULT: token('hairline'),
       },
       boxShadow: {
         'soft': 'none',
@@ -128,9 +122,6 @@ module.exports = {
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
         'gradient-conic': 'conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops))',
-        'gradient-wine': 'linear-gradient(135deg, #e60023 0%, #e60023 100%)',
-        'gradient-ivory': 'linear-gradient(135deg, #f6f6f3 0%, #f6f6f3 100%)',
-        'gradient-warm': 'linear-gradient(135deg, #fbfbf9 0%, #fbfbf9 100%)',
       },
       backdropBlur: {
         xs: '2px',

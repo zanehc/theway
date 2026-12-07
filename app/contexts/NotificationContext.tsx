@@ -29,9 +29,19 @@ function getToastTypeForNotification(notificationType: string): ToastNotificatio
   }
 }
 
+// 화면 조작에 대한 피드백 토스트는 조용히 떴다가 저절로 사라진다(기본값).
+// 주문 상태처럼 놓치면 안 되는 알림만 speak(음성 안내)·persist(확인 누를 때까지 유지)를 켠다.
+interface ToastOptions {
+  speak?: boolean;
+  persist?: boolean;
+}
+
+const ORDER_ANNOUNCEMENT: ToastOptions = { speak: true, persist: true };
+const TOAST_AUTO_DISMISS_MS = { info: 4000, success: 4000, warning: 6000, error: 6000 } as const;
+
 interface NotificationContextType {
   toasts: ToastNotification[];
-  addToast: (message: string, type?: 'info' | 'success' | 'warning' | 'error', options?: { speak?: boolean }) => void;
+  addToast: (message: string, type?: 'info' | 'success' | 'warning' | 'error', options?: ToastOptions) => void;
   showNotification: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   removeToast: (id: string) => void;
   clearAllToasts: () => void;
@@ -177,8 +187,7 @@ export function NotificationProvider({ children, userId, userRole }: Notificatio
     return true;
   }, []);
 
-  const addToast = useCallback((message: string, type: 'info' | 'success' | 'warning' | 'error' = 'info', options?: { speak?: boolean }) => {
-    console.log('🔔 NotificationContext - 새 알림 추가:', { message, type, userId, userRole });
+  const addToast = useCallback((message: string, type: 'info' | 'success' | 'warning' | 'error' = 'info', options?: ToastOptions) => {
     const id = Math.random().toString(36).substr(2, 9);
     const newToast: ToastNotification = {
       id,
@@ -187,13 +196,15 @@ export function NotificationProvider({ children, userId, userRole }: Notificatio
       timestamp: Date.now(),
     };
 
-    setToasts(prev => {
-      const newToasts = [newToast, ...prev];
-      console.log('🔔 NotificationContext - 업데이트된 toasts:', newToasts);
-      return newToasts;
-    });
+    setToasts(prev => [newToast, ...prev]);
 
-    if (options?.speak === false) {
+    if (!options?.persist) {
+      window.setTimeout(() => {
+        setToasts(prev => prev.filter(toast => toast.id !== id));
+      }, TOAST_AUTO_DISMISS_MS[type]);
+    }
+
+    if (!options?.speak) {
       return;
     }
 
@@ -212,7 +223,7 @@ export function NotificationProvider({ children, userId, userRole }: Notificatio
         console.warn('TTS 재생 실패:', error);
       }
     }
-  }, [userId, userRole]);
+  }, []);
 
   const removeToast = useCallback((id: string) => {
     setToasts(prev => prev.filter(toast => toast.id !== id));
@@ -291,13 +302,13 @@ export function NotificationProvider({ children, userId, userRole }: Notificatio
           window.dispatchEvent(new CustomEvent('theway:order-notification', { detail: notification }));
 
           if (notification.type === 'announcement') {
-            addToast(notification.message, 'info');
+            addToast(notification.message, 'info', ORDER_ANNOUNCEMENT);
             return;
           }
 
           // 쿠폰 발급 알림은 수신자에게 성공 토스트로 표시
           if (notification.type === 'coupon') {
-            addToast(notification.message, 'success');
+            addToast(notification.message, 'success', ORDER_ANNOUNCEMENT);
             return;
           }
 
@@ -305,14 +316,14 @@ export function NotificationProvider({ children, userId, userRole }: Notificatio
           if (notification.type === 'new_order') {
             if ((userRole === 'admin' || userRole === 'staff') && shouldAnnounceOrder(notification.order_id)) {
               playNewOrderAlert();
-              addToast(notification.message, getToastTypeForNotification(notification.type), { speak: false });
+              addToast(notification.message, getToastTypeForNotification(notification.type), { persist: true });
             }
             return;
           }
 
           // 그 외(order_status, order_confirmation, order_cancelled, group_order 등)는
           // 알림 수신자(고객·목원·관리자) 본인에게 인앱 토스트로 표시한다.
-          addToast(notification.message, getToastTypeForNotification(notification.type));
+          addToast(notification.message, getToastTypeForNotification(notification.type), ORDER_ANNOUNCEMENT);
         }
       )
       .subscribe();

@@ -28,7 +28,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ### Tech Stack
 - **Framework**: Remix with Vite and SSR
 - **Database**: Supabase (PostgreSQL with Row Level Security)
-- **Styling**: Tailwind CSS with custom theme (Red Wine + Ivory color scheme)
+- **Styling**: Tailwind CSS. Colors are CSS variables in `app/tailwind.css` (VS Code Light Modern on `:root`, Dark Modern on `[data-theme="dark"]`) exposed as Tailwind tokens in `tailwind.config.js` — use tokens (`bg-canvas`, `text-ink`, `bg-primary`, `bg-danger`, …), never `bg-white`/`text-black`/hex. Theme choice: `app/lib/theme.ts` + `ThemeToggle` (기타 tab)
+- **Font**: Paperlogy, self-hosted in `public/fonts`
 - **Authentication**: Supabase Auth with Google/Kakao OAuth (PKCE flow)
 - **Notifications**: Custom notification system with database storage
 - **Mobile**: Capacitor for Android/iOS apps
@@ -108,7 +109,7 @@ Payment status: `pending` → `confirmed`
 
 ### Code Style
 - TypeScript with strict type checking
-- Tailwind CSS for styling with custom color scheme
+- Tailwind CSS for styling with theme tokens (must read well in both light and dark)
 - Korean language UI with English code/comments
 - Responsive mobile-first design
 
@@ -139,10 +140,20 @@ Required environment variables:
 - 400 errors → Clear browser cache and try fresh login
 - Timeout errors → Supabase region (ap-south-1) may cause latency
 
+**Server-side auth (required for every action / API route):**
+- `app/lib/auth.server.ts`: `requireUser(request)` verifies the Supabase token, `requireRole(request, ['admin'])` also checks `users.role`. Never trust ids, emails or roles sent by the client, and never decode a JWT without verifying it.
+- fetch APIs send `Authorization: Bearer <token>` (`getAccessToken()` in `app/lib/authClient.ts`); Remix form actions use `onSubmit={submitWithAccessToken(fetcher)}` and read `formData.get('accessToken')`.
+- Loaders cannot see the token (session lives in localStorage), so admin-only data is fetched client-side from an authenticated API (e.g. `/api/admin-reports`), not returned from a loader.
+- Modals use `useDialog` (`app/hooks/useDialog.ts`); feedback uses `addToast`, not `alert()`.
+
 **Database Access Patterns:**
 - All queries go through `app/lib/database.ts` functions
 - Row Level Security policies enforce access control
 - Admin users can access all data, customers see only their own orders
+
+### Repository Layout Notes
+- `supabase/migrations/` - real migrations; `supabase/sql/` - one-off SQL that was run by hand in the SQL editor (not applied automatically; `disable_rls.sql` must never be run on production)
+- `docs/` - setup guides; `docs/plans/` - past feature plans
 
 ### Testing Data
 Use scripts in the `scripts/` directory to:

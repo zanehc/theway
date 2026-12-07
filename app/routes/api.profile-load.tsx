@@ -1,28 +1,6 @@
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
-import { createClient } from "@supabase/supabase-js";
-
-function getUserIdFromJWT(token: string): string | null {
-  try {
-    const base64Payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(Buffer.from(base64Payload, "base64").toString("utf-8"));
-    return typeof payload.sub === "string" ? payload.sub : null;
-  } catch {
-    return null;
-  }
-}
-
-function getMetadataNameFromJWT(token: string): string {
-  try {
-    const base64Payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(Buffer.from(base64Payload, "base64").toString("utf-8"));
-    const metadata = payload.user_metadata || {};
-    const name = metadata.full_name || metadata.name || metadata.nickname;
-    return typeof name === "string" ? name.trim() : "";
-  } catch {
-    return "";
-  }
-}
+import { getMetadataName, requireUser } from "~/lib/auth.server";
 
 function isCompleteProfile(profile: any) {
   return Boolean(
@@ -44,30 +22,16 @@ function pickBestProfile(rows: any[] | null | undefined, userId: string) {
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) {
-    return json({ error: "인증 정보가 없습니다.", user: null }, { status: 401 });
+  const auth = await requireUser(request);
+  if (!auth.ok) {
+    return json({ error: auth.message, user: null }, { status: auth.status });
   }
 
-  const userId = getUserIdFromJWT(token);
-  if (!userId) {
-    return json({ error: "토큰이 유효하지 않습니다.", user: null }, { status: 401 });
-  }
-
-  const url = new URL(request.url);
-  const email = url.searchParams.get("email") || "";
-  const metadataName = getMetadataNameFromJWT(token);
-
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !serviceKey) {
-    return json({ error: "서버 설정 오류입니다.", user: null }, { status: 500 });
-  }
-
-  const db = createClient(supabaseUrl, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  // 이메일·이름은 요청 값이 아니라 검증된 토큰의 값만 쓴다 (남의 이메일로 프로필을 조회하지 못하게).
+  const userId = auth.user.id;
+  const email = auth.user.email || "";
+  const metadataName = getMetadataName(auth.user);
+  const db = auth.db;
 
   // 1) 현재 UUID로 row 탐색
   const { data: byId } = await db

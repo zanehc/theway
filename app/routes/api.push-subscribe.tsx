@@ -1,27 +1,14 @@
 import type { ActionFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
-import { createServerSupabaseClient } from "~/lib/supabase";
-
-function getUserIdFromJWT(token: string): string | null {
-  try {
-    const payload = JSON.parse(
-      Buffer.from(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString()
-    );
-    return typeof payload.sub === "string" ? payload.sub : null;
-  } catch {
-    return null;
-  }
-}
+import { requireUser } from "~/lib/auth.server";
 
 // POST: 구독 저장  DELETE: 구독 제거
 export async function action({ request }: ActionFunctionArgs) {
-  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) return json({ error: "인증 정보가 없습니다." }, { status: 401 });
+  const auth = await requireUser(request);
+  if (!auth.ok) return json({ error: auth.message }, { status: auth.status });
 
-  const userId = getUserIdFromJWT(token);
-  if (!userId) return json({ error: "유효하지 않은 토큰입니다." }, { status: 401 });
-
-  const supabase = createServerSupabaseClient();
+  const userId = auth.user.id;
+  const supabase = auth.db;
 
   if (request.method === "DELETE") {
     const { endpoint } = await request.json().catch(() => ({}));

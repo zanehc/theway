@@ -125,6 +125,9 @@ export default function AdminCouponsPage() {
     }
   };
 
+  // 되돌릴 수 없는 동작이라 한 번 더 확인받는다.
+  const [confirmDeactivateId, setConfirmDeactivateId] = useState<string | null>(null);
+
   const handleDeactivate = async (couponId: string) => {
     try {
       const accessToken = await getAccessToken();
@@ -152,7 +155,9 @@ export default function AdminCouponsPage() {
         ? `${c.target_user.name}님`
         : `회원 (${c.target_user_id?.slice(-6) || "?"})`;
     }
-    return `${c.target_church_group} 목장`;
+    const group = (c.target_church_group ?? "").trim();
+    // 목장 이름에 이미 '목장'이 들어 있으면 한 번 더 붙이지 않는다.
+    return group.endsWith("목장") ? group : `${group} 목장`;
   };
 
   return (
@@ -169,7 +174,7 @@ export default function AdminCouponsPage() {
         </div>
 
         {/* 발급 폼 */}
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl p-5 space-y-4 mb-6">
+        <form onSubmit={handleSubmit} className="bg-canvas rounded-2xl p-5 space-y-4 mb-6">
           {/* 대상 유형 */}
           <div>
             <label className="block text-sm font-bold text-body mb-2">대상</label>
@@ -209,7 +214,7 @@ export default function AdminCouponsPage() {
                 value={targetChurchGroup}
                 onChange={(e) => setTargetChurchGroup(e.target.value)}
                 placeholder="예: 1목장, 청년부"
-                className="w-full rounded-xl border border-hairline bg-white px-4 py-3 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+                className="w-full rounded-xl border border-hairline bg-canvas px-4 py-3 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
               />
               <datalist id="church-groups">
                 {churchGroups.map((g) => (
@@ -223,7 +228,7 @@ export default function AdminCouponsPage() {
               <select
                 value={targetUserId}
                 onChange={(e) => setTargetUserId(e.target.value)}
-                className="w-full rounded-xl border border-hairline bg-white px-4 py-3 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+                className="w-full rounded-xl border border-hairline bg-canvas px-4 py-3 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
               >
                 <option value="">회원을 선택하세요</option>
                 {users.map((u) => (
@@ -240,7 +245,7 @@ export default function AdminCouponsPage() {
           {/* 할인율 */}
           <div>
             <label className="block text-sm font-bold text-body mb-2">
-              할인율: <span className="text-primary">{discountPercent}%</span>
+              할인율: <span className="text-link">{discountPercent}%</span>
             </label>
             <input
               type="range"
@@ -266,7 +271,7 @@ export default function AdminCouponsPage() {
               onChange={(e) => setDescription(e.target.value)}
               maxLength={100}
               placeholder="예: 목장 행사 감사 쿠폰"
-              className="w-full rounded-xl border border-hairline bg-white px-4 py-3 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+              className="w-full rounded-xl border border-hairline bg-canvas px-4 py-3 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
             />
           </div>
 
@@ -292,13 +297,13 @@ export default function AdminCouponsPage() {
             {coupons.map((c) => (
               <div
                 key={c.id}
-                className={`bg-white rounded-2xl p-4 ${c.is_active ? "" : "opacity-60"}`}
+                className={`rounded-2xl border border-hairline bg-canvas p-4 ${c.is_active ? "" : "opacity-60"}`}
               >
-                <div className="flex items-center justify-between">
-                  <div>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
                     <p className="font-bold text-ink">
                       {targetLabel(c)} ·{" "}
-                      <span className="text-primary">{c.discount_percent}% 할인</span>
+                      <span className="text-link">{c.discount_percent}% 할인</span>
                     </p>
                     {c.description && (
                       <p className="text-xs text-mute mt-0.5">{c.description}</p>
@@ -311,15 +316,34 @@ export default function AdminCouponsPage() {
                         : "비활성화"}
                     </p>
                   </div>
-                  {c.is_active && (
+                  {c.is_active && confirmDeactivateId !== c.id && (
                     <button
-                      onClick={() => handleDeactivate(c.id)}
-                      className="text-xs font-bold text-red-600 hover:text-red-700 whitespace-nowrap"
+                      onClick={() => setConfirmDeactivateId(c.id)}
+                      className="min-h-10 shrink-0 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100"
                     >
                       비활성화
                     </button>
                   )}
                 </div>
+                {c.is_active && confirmDeactivateId === c.id && (
+                  <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3">
+                    <p className="text-sm font-bold text-red-800">이 쿠폰을 비활성화할까요? 다시 켤 수 없습니다.</p>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => setConfirmDeactivateId(null)}
+                        className="min-h-11 rounded-xl bg-canvas text-sm font-bold text-body hover:bg-secondary-bg"
+                      >
+                        아니오
+                      </button>
+                      <button
+                        onClick={() => { setConfirmDeactivateId(null); handleDeactivate(c.id); }}
+                        className="min-h-11 rounded-xl bg-danger text-sm font-black text-white hover:bg-danger-pressed"
+                      >
+                        비활성화
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>

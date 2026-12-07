@@ -14,7 +14,7 @@ if (!supabaseUrl || !supabaseServiceKey) {
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 // Read SQL file
-const sqlContent = readFileSync('./fix-notifications-schema.sql', 'utf8');
+const sqlContent = readFileSync('./supabase/sql/fix-notifications-schema.sql', 'utf8');
 
 console.log('🔧 Creating notifications table schema...');
 

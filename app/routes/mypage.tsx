@@ -118,7 +118,7 @@ async function fetchUserProfileFast(authUser: any): Promise<User | null> {
   const token = await getAccessToken();
   if (!token) return null;
 
-  const res = await fetch(`/api/profile-load?email=${encodeURIComponent(authUser.email || '')}`, {
+  const res = await fetch('/api/profile-load', {
     headers: { Authorization: `Bearer ${token}` },
   });
 
@@ -155,11 +155,10 @@ export default function MyPage() {
   const navigate = useNavigate();
   const { addToast } = useNotifications();
   const { user: contextUser } = useOutletContext<{ user: any; userRole: string | null; authChecked?: boolean }>();
-  const [authUser, setAuthUser] = useState<any>(() => contextUser || getStoredAuthUser());
-  const [user, setUser] = useState<User | null>(() => {
-    const storedUser = contextUser || getStoredAuthUser();
-    return storedUser ? buildFallbackUser(storedUser) : null;
-  });
+  // 첫 렌더는 서버와 같아야 하므로(하이드레이션) localStorage 는 여기서 읽지 않고 아래 effect 에서 읽는다.
+  const [authUser, setAuthUser] = useState<any>(contextUser || null);
+  const [user, setUser] = useState<User | null>(contextUser ? buildFallbackUser(contextUser) : null);
+  const [sessionChecked, setSessionChecked] = useState(Boolean(contextUser));
   const [name, setName] = useState('');
   const [churchGroup, setChurchGroup] = useState('');
   const [loading, setLoading] = useState(false);
@@ -170,6 +169,9 @@ export default function MyPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // 구글/카카오 계정은 앱에 비밀번호가 없으므로 이메일 가입 계정에만 변경 탭을 보여준다.
+  const authProviders: string[] = authUser?.app_metadata?.providers ?? (authUser?.app_metadata?.provider ? [authUser.app_metadata.provider] : []);
+  const canChangePassword = authProviders.includes('email');
   const [passwordLoading, setPasswordLoading] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
@@ -210,6 +212,8 @@ export default function MyPage() {
         if (!isCancelled) {
           setAuthUser(null);
         }
+      } finally {
+        if (!isCancelled) setSessionChecked(true);
       }
     };
 
@@ -419,11 +423,19 @@ export default function MyPage() {
     return colorMap[status] || 'bg-secondary-bg text-body';
   };
 
+  if (!authUser && !sessionChecked) {
+    return (
+      <div className="min-h-screen bg-surface-soft flex items-center justify-center" role="status" aria-label="불러오는 중">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+      </div>
+    );
+  }
+
   if (!authUser) {
     return (
       <div className="min-h-screen bg-surface-soft pb-20">
         <div className="max-w-md mx-auto px-4 py-20 text-center">
-          <div className="bg-white rounded-2xl p-6 border border-hairline-soft">
+          <div className="bg-canvas rounded-2xl p-6 border border-hairline-soft">
             <h1 className="text-xl font-bold text-ink mb-3">로그인이 필요합니다</h1>
             <p className="text-mute mb-6">마이페이지는 로그인 후 이용할 수 있습니다.</p>
             <button
@@ -441,7 +453,7 @@ export default function MyPage() {
   return (
     <div className="min-h-screen bg-surface-soft pb-20">
       {/* 뒤로가기 버튼 */}
-      <div className="bg-white  border-b">
+      <div className="bg-canvas  border-b">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center h-16">
             <button
@@ -459,7 +471,7 @@ export default function MyPage() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="bg-white rounded-2xl shadow">
+        <div className="bg-canvas rounded-2xl shadow">
           {/* 탭 네비게이션 */}
           <div className="border-b border-hairline-soft">
             <nav className="-mb-px flex space-x-8 px-6">
@@ -467,7 +479,7 @@ export default function MyPage() {
                 onClick={() => setActiveTab('profile')}
                 className={`py-4 px-1 border-b-2 font-medium text-sm ${
                   activeTab === 'profile'
-                    ? 'border-primary text-error'
+                    ? 'border-primary text-link'
                     : 'border-transparent text-mute hover:text-body hover:border-hairline'
                 }`}
               >
@@ -477,22 +489,22 @@ export default function MyPage() {
                 onClick={() => setActiveTab('orders')}
                 className={`py-4 px-1 border-b-2 font-medium text-sm ${
                   activeTab === 'orders'
-                    ? 'border-primary text-error'
+                    ? 'border-primary text-link'
                     : 'border-transparent text-mute hover:text-body hover:border-hairline'
                 }`}
               >
                 주문 내역
               </button>
-              <button
+              {canChangePassword && <button
                 onClick={() => setActiveTab('password')}
                 className={`py-4 px-1 border-b-2 font-medium text-sm ${
                   activeTab === 'password'
-                    ? 'border-primary text-error'
+                    ? 'border-primary text-link'
                     : 'border-transparent text-mute hover:text-body hover:border-hairline'
                 }`}
               >
                 비밀번호 변경
-              </button>
+              </button>}
             </nav>
           </div>
 
@@ -508,7 +520,7 @@ export default function MyPage() {
                       type="email"
                       value={user?.email || ''}
                       disabled
-                      className="mt-1 block w-full px-3 py-2 border border-hairline rounded-2xl  bg-surface-soft text-mute"
+                      className="mt-1 block w-full rounded-2xl border border-hairline bg-surface-soft px-3 py-3 text-base text-mute"
                     />
                   </div>
                   <div>
@@ -517,7 +529,7 @@ export default function MyPage() {
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      className="mt-1 block w-full px-3 py-2 border border-hairline rounded-2xl  focus:outline-none focus:ring-focus-outer focus:border-primary"
+                      className="mt-1 block w-full rounded-2xl border border-hairline bg-field px-3 py-3 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                     />
                   </div>
                   <div>
@@ -526,7 +538,7 @@ export default function MyPage() {
                       type="text"
                       value={churchGroup}
                       onChange={(e) => setChurchGroup(e.target.value)}
-                      className="mt-1 block w-full px-3 py-2 border border-hairline rounded-2xl  focus:outline-none focus:ring-focus-outer focus:border-primary"
+                      className="mt-1 block w-full rounded-2xl border border-hairline bg-field px-3 py-3 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                     />
                   </div>
                   <div className="flex justify-end space-x-3">
@@ -583,7 +595,7 @@ export default function MyPage() {
               </div>
             )}
 
-            {activeTab === 'password' && (
+            {activeTab === 'password' && canChangePassword && (
               <div>
                 <h2 className="text-lg font-medium text-ink mb-6">비밀번호 변경</h2>
                 <form onSubmit={handlePasswordChange} className="space-y-4">
@@ -593,7 +605,7 @@ export default function MyPage() {
                       type="password"
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
-                      className="mt-1 block w-full px-3 py-2 border border-hairline rounded-2xl  focus:outline-none focus:ring-focus-outer focus:border-primary"
+                      className="mt-1 block w-full rounded-2xl border border-hairline bg-field px-3 py-3 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                       required
                     />
                   </div>
@@ -603,7 +615,7 @@ export default function MyPage() {
                       type="password"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      className="mt-1 block w-full px-3 py-2 border border-hairline rounded-2xl  focus:outline-none focus:ring-focus-outer focus:border-primary"
+                      className="mt-1 block w-full rounded-2xl border border-hairline bg-field px-3 py-3 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                       required
                     />
                   </div>
@@ -613,7 +625,7 @@ export default function MyPage() {
                       type="password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="mt-1 block w-full px-3 py-2 border border-hairline rounded-2xl  focus:outline-none focus:ring-focus-outer focus:border-primary"
+                      className="mt-1 block w-full rounded-2xl border border-hairline bg-field px-3 py-3 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
                       required
                     />
                   </div>

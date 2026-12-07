@@ -11,12 +11,12 @@ import {
 import { useState, useEffect } from "react";
 import tailwindHref from "./tailwind.css?url";
 import BottomNavigation from "./components/BottomNavigation";
-import Header from "./components/Header";
 import { NotificationProvider } from "./contexts/NotificationContext";
 import { GlobalToast } from "./components/GlobalToast";
 import { supabase } from "./lib/supabase";
 import ChurchGroupModal from "./components/ChurchGroupModal";
 import { usePushSubscription } from "./hooks/usePushSubscription";
+import { applyTheme, getThemeChoice, themeInitScript } from "./lib/theme";
 
 type UserProfile = {
   name: string;
@@ -25,11 +25,9 @@ type UserProfile = {
 
 export const links: LinksFunction = () => [
   { rel: "stylesheet", href: tailwindHref },
-  // Preconnect for Google Fonts
-  { rel: "preconnect", href: "https://fonts.googleapis.com" },
-  { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-  // Google Fonts - Inter as Pin Sans substitute + Noto Sans KR fallback.
-  { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" },
+  // Paperlogy 는 public/fonts 에서 직접 제공한다. 본문(Regular)과 제목(Bold)만 먼저 받아 둔다.
+  { rel: "preload", href: "/fonts/Paperlogy-4Regular.woff2", as: "font", type: "font/woff2", crossOrigin: "anonymous" },
+  { rel: "preload", href: "/fonts/Paperlogy-7Bold.woff2", as: "font", type: "font/woff2", crossOrigin: "anonymous" },
 ];
 
 export const meta: MetaFunction = () => {
@@ -56,6 +54,9 @@ export default function App() {
   const [showChurchGroupModal, setShowChurchGroupModal] = useState(false);
   const [isClient, setIsClient] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
+  // userRole 은 프로필 조회 전까지 낙관적으로 'customer' 라서, 실제 역할이 확인됐는지를 따로 알려준다.
+  // (관리자 화면이 새로고침 직후 관리자를 튕겨내지 않도록 admin.tsx 가 이 값을 기다린다)
+  const [roleResolved, setRoleResolved] = useState(false);
 
   usePushSubscription(user?.id);
 
@@ -72,6 +73,16 @@ export default function App() {
     // 클라이언트에서 하이드레이션 완료 후 window.__ENV 사용
     ENV = (window as any).__ENV || {};
   }
+
+  // '기기 설정'을 따르는 동안에는 기기의 라이트/다크 전환을 바로 반영한다.
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const syncWithDevice = () => {
+      if (getThemeChoice() === "system") applyTheme("system");
+    };
+    media.addEventListener("change", syncWithDevice);
+    return () => media.removeEventListener("change", syncWithDevice);
+  }, []);
 
   useEffect(() => {
     setIsClient(true);
@@ -92,7 +103,7 @@ export default function App() {
 
       if (token) {
         try {
-          const res = await fetch(`/api/profile-load?email=${encodeURIComponent(authUser.email || '')}`, {
+          const res = await fetch('/api/profile-load', {
             headers: { Authorization: `Bearer ${token}` },
             cache: 'no-store',
           });
@@ -115,11 +126,13 @@ export default function App() {
         };
         setUserProfile(fallbackProfile);
         setShowChurchGroupModal(!isProfileComplete(fallbackProfile));
+        setRoleResolved(true);
         return;
       }
 
       const role = typeof data?.role === 'string' ? data.role : 'customer';
       setUserRole(role);
+      setRoleResolved(true);
       try { sessionStorage.setItem(`user_role_${authUser.id}`, role); } catch {}
 
       const profile = normalizeProfile(data || {
@@ -141,6 +154,7 @@ export default function App() {
           let cachedRole: string | null = null;
           try { cachedRole = sessionStorage.getItem(`user_role_${initialUser.id}`); } catch {}
           setUserRole(cachedRole || 'customer');
+          if (cachedRole) setRoleResolved(true);
 
           // 세션 확인 즉시 authChecked=true → 최근주문 바로 로딩 가능
           setAuthChecked(true);
@@ -151,6 +165,7 @@ export default function App() {
           setUserRole(null);
           setUserProfile(null);
           setShowChurchGroupModal(false);
+          setRoleResolved(true);
           setAuthChecked(true);
         }
       } catch {
@@ -158,16 +173,15 @@ export default function App() {
         setUserRole(null);
         setUserProfile(null);
         setShowChurchGroupModal(false);
+        setRoleResolved(true);
         setAuthChecked(true);
       }
     };
 
     getInitialUser();
 
-    console.log('🔐 Root - 인증 상태 변경 리스너 설정');
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        console.log('🔐 Root - 인증 상태 변경:', event, session?.user?.email || 'null');
 
         if (event === 'SIGNED_OUT') {
           // SIGNED_OUT은 무시: Supabase v2는 탭전환·네트워크 오류 시 가짜 SIGNED_OUT을 발생시킴
@@ -177,13 +191,11 @@ export default function App() {
 
         // 세션 없는 이벤트는 무시 (탭 이동 등 INITIAL_SESSION 이벤트에서 세션 없을 수 있음)
         if (!session?.user) {
-          console.log('🔐 Root - 세션 없음, 무시:', event);
           return;
         }
 
         // 로그인/세션 갱신/초기 세션 처리
         if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
-          console.log('🔐 Root - 로그인/토큰 갱신 처리');
           setUser(session.user);
           setAuthChecked(true);
 
@@ -194,8 +206,8 @@ export default function App() {
           } catch (e) {}
 
           if (cachedRole) {
-            console.log('🔐 Root - 캐시된 역할 즉시 적용:', cachedRole);
             setUserRole(cachedRole);
+            setRoleResolved(true);
           }
 
           // 캐시 미스: 낙관적으로 'customer' 즉시 설정 후 DB에서 실제 역할 + 프로필 확인
@@ -209,7 +221,6 @@ export default function App() {
     );
 
     return () => {
-      console.log('🔐 Root - 인증 리스너 정리');
       subscription.unsubscribe();
     };
   }, []);
@@ -220,6 +231,9 @@ export default function App() {
       <head suppressHydrationWarning>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#f8f8f8" suppressHydrationWarning />
+        {/* 저장된 테마를 첫 페인트 전에 적용 (깜빡임 방지) */}
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <Meta />
         <Links />
         {/* 환경 변수를 가장 먼저 설정 (다른 스크립트보다 앞서 실행) */}
@@ -233,7 +247,7 @@ export default function App() {
         <NotificationProvider userId={user?.id} userRole={userRole}>
           <div className="app-container">
             <div className="main-content pb-24">
-              <Outlet context={{ user, userRole, userProfile, authChecked }} />
+              <Outlet context={{ user, userRole, userProfile, authChecked, roleResolved }} />
             </div>
             <div id="modal-root" />
             {isClient && <BottomNavigation user={user} />}

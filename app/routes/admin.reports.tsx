@@ -1,83 +1,75 @@
-import type { LoaderFunctionArgs } from "@remix-run/node";
-import { json } from "@remix-run/node";
-import { useLoaderData, useOutletContext, useNavigation } from "@remix-run/react";
-import { useState } from "react";
-import { getSalesStatistics } from "~/lib/database";
-import { useNotifications } from "~/contexts/NotificationContext";
+import { useEffect, useState } from "react";
+import { getAccessToken } from "~/lib/authClient";
 import { ReportsSkeleton } from "~/components/LoadingSkeleton";
 
+type Period = "today" | "week" | "month";
 
-// 리포트 데이터 캐시 (기간별로 캐시)
-const reportsCache = new Map<string, { data: any, timestamp: number }>();
-const REPORTS_CACHE_DURATION = 60000; // 1분 (통계는 실시간성이 중요하므로 짧게)
+type ReportData = {
+  period: Period;
+  totalRevenue: number;
+  totalOrders: number;
+  pendingOrders: number;
+  cancelledOrders: number;
+  menuStats: { name: string; quantity: number; revenue: number }[];
+  statusStats: Record<"pending" | "preparing" | "ready" | "completed" | "cancelled", number>;
+};
 
-export async function loader({ request }: LoaderFunctionArgs) {
-  try {
-    const url = new URL(request.url);
-    const period = url.searchParams.get('period') || 'today';
-
-    // 캐시 키 생성
-    const cacheKey = `reports-${period}`;
-    const cached = reportsCache.get(cacheKey);
-    
-    // 캐시된 데이터가 있고 아직 유효한 경우
-    if (cached && Date.now() - cached.timestamp < REPORTS_CACHE_DURATION) {
-      return json({ ...cached.data, cached: true });
-    }
-
-    // 새로운 매출 통계 함수 사용
-    const salesStats = await getSalesStatistics(period as 'today' | 'week' | 'month');
-
-    const result = {
-      period,
-      ...salesStats,
-      cached: false
-    };
-
-    // 캐시에 저장
-    reportsCache.set(cacheKey, { data: result, timestamp: Date.now() });
-
-    return json(result);
-  } catch (error) {
-    console.error('Reports loader error:', error);
-    const errorResult = {
-      period: 'today',
-      totalRevenue: 0,
-      totalOrders: 0,
-      pendingOrders: 0,
-      cancelledOrders: 0,
-      menuStats: [],
-      statusStats: {
-        pending: 0,
-        preparing: 0,
-        ready: 0,
-        completed: 0,
-        cancelled: 0,
-      },
-      cached: false
-    };
-    
-    // 에러 상황에서도 기본값을 캐시 (5초간)
-    const errorUrl = new URL(request.url);
-    reportsCache.set(`reports-${errorUrl.searchParams.get('period') || 'today'}`, { 
-      data: errorResult, 
-      timestamp: Date.now() - REPORTS_CACHE_DURATION + 5000 
-    });
-    
-    return json(errorResult);
-  }
-}
-
+// 매출 데이터는 로그인 토큰이 있어야 받을 수 있으므로(서버 loader 는 토큰을 볼 수 없다)
+// 화면이 뜬 뒤 /api/admin-reports 를 인증 헤더와 함께 호출한다.
 export default function Reports() {
-  const { period, totalRevenue, totalOrders, pendingOrders, cancelledOrders, menuStats, statusStats } = useLoaderData<typeof loader>();
-  const navigation = useNavigation();
-  const [selectedPeriod, setSelectedPeriod] = useState(period);
-  const { toasts } = useNotifications();
+  const [selectedPeriod, setSelectedPeriod] = useState<Period>("today");
+  const [report, setReport] = useState<ReportData | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  // Safari 호환성을 위한 안전한 네비게이션 상태 체크
-  if (navigation.state === "loading" && navigation.location?.pathname && navigation.location.pathname !== "/reports") {
+  useEffect(() => {
+    let cancelled = false;
+    setLoadError(null);
+
+    (async () => {
+      try {
+        const token = await getAccessToken();
+        const res = await fetch(`/api/admin-reports?period=${selectedPeriod}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok) {
+          setLoadError(data.error || "매출 통계를 불러오지 못했습니다.");
+          return;
+        }
+        setReport(data);
+      } catch {
+        if (!cancelled) setLoadError("매출 통계를 불러오지 못했습니다. 네트워크 상태를 확인해 주세요.");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPeriod, reloadKey]);
+
+  if (loadError && !report) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-surface-soft px-6 pb-20 text-center">
+        <p role="alert" className="text-base font-bold text-ink">{loadError}</p>
+        <button
+          onClick={() => setReloadKey((key) => key + 1)}
+          className="min-h-11 rounded-2xl bg-primary px-6 text-sm font-bold text-white hover:bg-primary-pressed"
+        >
+          다시 시도
+        </button>
+      </div>
+    );
+  }
+
+  if (!report) {
     return <ReportsSkeleton />;
   }
+
+  const { totalRevenue, totalOrders, pendingOrders, cancelledOrders, menuStats, statusStats } = report;
+  // 기간을 바꾼 직후에는 이전 기간 숫자가 잠깐 남아 있으므로 흐리게 표시한다.
+  const isRefreshing = report.period !== selectedPeriod && !loadError;
 
   const getPeriodLabel = (p: string) => {
     switch (p) {
@@ -105,41 +97,39 @@ export default function Reports() {
   return (
     <div className="min-h-screen bg-surface-soft pb-20">
       
-      <main className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-12">
-        <div className="mb-12 animate-fade-in">
-          <h1 className="text-5xl font-black text-ink mb-4 tracking-tight">매출 보고</h1>
-          <p className="text-2xl text-mute font-medium">매출 현황과 통계를 확인하세요</p>
+      <main className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-6 sm:py-12">
+        <div className="mb-6 animate-fade-in sm:mb-12">
+          <h1 className="mb-2 text-3xl font-black tracking-tight text-ink sm:mb-4 sm:text-5xl">매출 보고</h1>
+          <p className="text-sm font-medium text-mute sm:text-2xl">매출 현황과 통계를 확인하세요</p>
         </div>
 
         {/* 기간 선택 */}
-        <div className="bg-surface-card rounded-[32px]  p-8 mb-12 border border-hairline-soft animate-slide-up">
-          <div className="flex flex-wrap gap-4 items-center">
-            <span className="text-xl font-bold text-body">기간 선택:</span>
-            {['today', 'week', 'month'].map((p) => (
+        <div className="bg-surface-card rounded-[32px] p-4 sm:p-8 mb-6 sm:mb-12 border border-hairline-soft animate-slide-up">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+            <span className="w-full text-sm font-bold text-body sm:w-auto sm:text-xl">기간 선택</span>
+            {(['today', 'week', 'month'] as Period[]).map((p) => (
               <button
                 key={p}
-                onClick={() => {
-                  setSelectedPeriod(p);
-                  window.location.href = `/reports?period=${p}`;
-                }}
-                className={`px-8 py-4 rounded-2xl text-lg font-bold transition-all duration-300   transform hover:-translate-y-1 ${
+                onClick={() => setSelectedPeriod(p)}
+                aria-pressed={selectedPeriod === p}
+                className={`min-h-11 rounded-2xl px-4 text-sm font-bold transition-colors sm:px-8 sm:py-4 sm:text-lg ${
                   selectedPeriod === p 
-                    ? 'bg-primary text-white ' 
-                    : 'bg-surface-card/80 text-body hover:bg-surface-card'
+                    ? 'bg-primary text-white'
+                    : 'bg-secondary-bg text-body hover:bg-secondary-pressed'
                 }`}
               >
                 {getPeriodLabel(p)}
               </button>
             ))}
-            <span className="text-lg text-mute font-medium ml-6">
+            <span className="w-full text-sm font-medium text-mute sm:ml-6 sm:w-auto sm:text-lg">
               {getPeriodDateRange(selectedPeriod)}
             </span>
           </div>
         </div>
 
         {/* 주요 통계 */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12">
-          <div className="bg-surface-card rounded-[32px]  p-8 border border-hairline-soft flex items-center transition-all duration-300 hover:-translate-y-2  animate-slide-up">
+        <div aria-busy={isRefreshing} className={`grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-8 mb-6 sm:mb-12 transition-opacity ${isRefreshing ? 'opacity-50' : ''}`}>
+          <div className="bg-surface-card rounded-[32px] p-4 sm:p-8 border border-hairline-soft flex items-center transition-all duration-300 hover:-translate-y-2  animate-slide-up">
             <div className="p-4 bg-primary rounded-2xl ">
               <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
@@ -147,11 +137,11 @@ export default function Reports() {
             </div>
             <div className="ml-6">
               <p className="text-lg font-bold text-mute mb-2">총 매출</p>
-              <p className="text-4xl font-black text-ink">₩{totalRevenue.toLocaleString()}</p>
+              <p className="text-2xl font-black text-ink sm:text-4xl">₩{totalRevenue.toLocaleString()}</p>
             </div>
           </div>
 
-          <div className="bg-surface-card rounded-[32px]  p-8 border border-hairline-soft flex items-center transition-all duration-300 hover:-translate-y-2  animate-slide-up" style={{animationDelay: '0.1s'}}>
+          <div className="bg-surface-card rounded-[32px] p-4 sm:p-8 border border-hairline-soft flex items-center transition-all duration-300 hover:-translate-y-2  animate-slide-up" style={{animationDelay: '0.1s'}}>
             <div className="p-4 bg-secondary-bg rounded-2xl ">
               <svg className="w-10 h-10 text-ink" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
@@ -159,11 +149,11 @@ export default function Reports() {
             </div>
             <div className="ml-6">
               <p className="text-lg font-bold text-mute mb-2">총 주문</p>
-              <p className="text-4xl font-black text-ink">{totalOrders}</p>
+              <p className="text-2xl font-black text-ink sm:text-4xl">{totalOrders}</p>
             </div>
           </div>
 
-          <div className="bg-surface-card rounded-[32px]  p-8 border border-hairline-soft flex items-center transition-all duration-300 hover:-translate-y-2  animate-slide-up" style={{animationDelay: '0.2s'}}>
+          <div className="bg-surface-card rounded-[32px] p-4 sm:p-8 border border-hairline-soft flex items-center transition-all duration-300 hover:-translate-y-2  animate-slide-up" style={{animationDelay: '0.2s'}}>
             <div className="p-4 bg-secondary-bg rounded-2xl ">
               <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -171,45 +161,45 @@ export default function Reports() {
             </div>
             <div className="ml-6">
               <p className="text-lg font-bold text-mute mb-2">진행중</p>
-              <p className="text-4xl font-black text-ink">{pendingOrders}</p>
+              <p className="text-2xl font-black text-ink sm:text-4xl">{pendingOrders}</p>
             </div>
           </div>
         </div>
 
         {/* 주문 상태별 통계 */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
-          <div className="bg-surface-card rounded-[32px]  p-8 border border-hairline-soft animate-slide-up">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-8 mb-6 sm:mb-12">
+          <div className="bg-surface-card rounded-[32px] p-4 sm:p-8 border border-hairline-soft animate-slide-up">
             <h3 className="text-2xl font-black text-ink mb-6">주문 상태별 통계</h3>
             <div className="space-y-4">
-              <div className="flex justify-between items-center p-4 bg-white rounded-2xl ">
+              <div className="flex justify-between items-center p-4 bg-canvas rounded-2xl ">
                 <div className="flex items-center">
                   <div className="w-4 h-4 bg-yellow-400 rounded-full mr-3"></div>
                   <span className="text-lg font-bold text-ink">대기</span>
                 </div>
                 <span className="text-2xl font-black text-ink">{statusStats.pending}</span>
               </div>
-              <div className="flex justify-between items-center p-4 bg-white rounded-2xl ">
+              <div className="flex justify-between items-center p-4 bg-canvas rounded-2xl ">
                 <div className="flex items-center">
                   <div className="w-4 h-4 bg-blue-400 rounded-full mr-3"></div>
                   <span className="text-lg font-bold text-ink">제조중</span>
                 </div>
                 <span className="text-2xl font-black text-ink">{statusStats.preparing}</span>
               </div>
-              <div className="flex justify-between items-center p-4 bg-white rounded-2xl ">
+              <div className="flex justify-between items-center p-4 bg-canvas rounded-2xl ">
                 <div className="flex items-center">
                   <div className="w-4 h-4 bg-green-400 rounded-full mr-3"></div>
                   <span className="text-lg font-bold text-ink">완료</span>
                 </div>
                 <span className="text-2xl font-black text-ink">{statusStats.ready}</span>
               </div>
-              <div className="flex justify-between items-center p-4 bg-white rounded-2xl ">
+              <div className="flex justify-between items-center p-4 bg-canvas rounded-2xl ">
                 <div className="flex items-center">
                   <div className="w-4 h-4 bg-ash rounded-full mr-3"></div>
                   <span className="text-lg font-bold text-ink">픽업완료</span>
                 </div>
                 <span className="text-2xl font-black text-ink">{statusStats.completed}</span>
               </div>
-              <div className="flex justify-between items-center p-4 bg-white rounded-2xl ">
+              <div className="flex justify-between items-center p-4 bg-canvas rounded-2xl ">
                 <div className="flex items-center">
                   <div className="w-4 h-4 bg-red-400 rounded-full mr-3"></div>
                   <span className="text-lg font-bold text-ink">취소</span>
@@ -220,12 +210,12 @@ export default function Reports() {
           </div>
 
           {/* 메뉴별 판매 통계 */}
-          <div className="bg-surface-card rounded-[32px]  p-8 border border-hairline-soft animate-slide-up">
+          <div className="bg-surface-card rounded-[32px] p-4 sm:p-8 border border-hairline-soft animate-slide-up">
             <h3 className="text-2xl font-black text-ink mb-6">메뉴별 판매 통계</h3>
             {menuStats.length > 0 ? (
               <div className="space-y-4 max-h-80 overflow-y-auto">
                 {menuStats.map((menu: any, index: number) => (
-                  <div key={index} className="bg-white rounded-2xl p-4 ">
+                  <div key={index} className="bg-canvas rounded-2xl p-4 ">
                     <div className="flex justify-between items-center mb-2">
                       <span className="text-lg font-bold text-ink">{menu.name}</span>
                       <span className="text-lg font-black text-mute">₩{menu.revenue.toLocaleString()}</span>
