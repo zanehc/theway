@@ -4,6 +4,7 @@ import { useNavigate, useOutletContext } from "@remix-run/react";
 import { SignupForm } from "~/components/SignupForm";
 import { signOutAndClearSession } from "~/lib/authClient";
 import { ThemeToggle } from "~/components/ThemeToggle";
+import TheWayAiChat from "~/components/TheWayAiChat";
 
 export default function OtherPage() {
   // root.tsx에서 관리하는 인증 상태를 사용
@@ -25,6 +26,7 @@ export default function OtherPage() {
   const [forgotPasswordSuccess, setForgotPasswordSuccess] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [showAnnouncementForm, setShowAnnouncementForm] = useState(false);
+  const [showAiChat, setShowAiChat] = useState(false);
   const [announcementMessage, setAnnouncementMessage] = useState("");
   const [announcementSending, setAnnouncementSending] = useState(false);
   const [announcementResult, setAnnouncementResult] = useState<string | null>(null);
@@ -287,6 +289,15 @@ export default function OtherPage() {
               {userData?.role === 'admin' && (
                 <>
                   <p className="pt-2 text-left text-xs font-bold text-mute">관리자 메뉴</p>
+                  <button
+                    onClick={() => setShowAiChat(true)}
+                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-primary bg-canvas px-4 text-sm font-black text-link transition-colors hover:bg-secondary-bg"
+                  >
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z" />
+                    </svg>
+                    더웨이AI
+                  </button>
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => navigate("/admin/orders")} className="min-h-12 w-full rounded-2xl border border-hairline bg-secondary-bg px-4 text-sm font-bold text-ink transition-colors hover:bg-secondary-pressed">
                       주문 관리
@@ -363,6 +374,9 @@ export default function OtherPage() {
             </div>
           </div>
         </div>
+        {userData?.role === 'admin' && (
+          <TheWayAiChat isOpen={showAiChat} onClose={() => setShowAiChat(false)} />
+        )}
       </div>
     );
   }

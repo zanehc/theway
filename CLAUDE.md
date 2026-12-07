@@ -119,6 +119,7 @@ Required environment variables:
 - `SUPABASE_ANON_KEY` - Public API key (check for typos - project ref must match URL)
 - `SUPABASE_SERVICE_ROLE_KEY` - Server-side API key
 - `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` - Web push notifications (optional)
+- `CLAUDE123` - Anthropic API key for 더웨이AI (server-side only; `ANTHROPIC_API_KEY` also works)
 
 ### Important Development Notes
 
@@ -145,6 +146,12 @@ Required environment variables:
 - fetch APIs send `Authorization: Bearer <token>` (`getAccessToken()` in `app/lib/authClient.ts`); Remix form actions use `onSubmit={submitWithAccessToken(fetcher)}` and read `formData.get('accessToken')`.
 - Loaders cannot see the token (session lives in localStorage), so admin-only data is fetched client-side from an authenticated API (e.g. `/api/admin-reports`), not returned from a loader.
 - Modals use `useDialog` (`app/hooks/useDialog.ts`); feedback uses `addToast`, not `alert()`.
+
+**더웨이AI (admin-only assistant):**
+- UI: `app/components/TheWayAiChat.tsx`, opened from the admin section of 기타 (`other.tsx`). API: `app/routes/api.admin-ai.tsx`. Logic: `app/lib/aiAssistant.server.ts`.
+- Model is fixed to `claude-sonnet-5-5` (`AI_MODEL`); no fallback to other models.
+- The AI can only read menus / church news and create *proposals*; nothing is saved until the admin presses 적용 (`intent: "apply"`, re-validated server-side). Keep it that way.
+- Scope is deliberately limited to menu and church-news data. Do not add tools that change UI, navigation, users, orders or coupons.
 
 **Database Access Patterns:**
 - All queries go through `app/lib/database.ts` functions
