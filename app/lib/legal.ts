@@ -7,7 +7,7 @@ export const SERVICE_NAME = "길을여는교회 이음카페";
 /** 개인정보 보호책임자. 스토어 심사와 개인정보보호법상 실제 연락 가능한 정보여야 한다. */
 export const PRIVACY_OFFICER = {
   name: "길을여는교회 이음카페 운영팀",
-  contact: "길을여는교회 사무실",
+  contact: "chkomi95@gmail.com, 010-5108-0905",
 };
 
 export const LEGAL_EFFECTIVE_DATE = "2026년 12월 7일";
