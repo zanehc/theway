@@ -105,8 +105,9 @@ export default function AdminNewsPage() {
           .single();
         
         if (!newsError && newsData) {
-          setForm(newsData.news);
-          setPreview(newsData.news);
+          const loaded = newsData.news as typeof news;
+          setForm(loaded);
+          setPreview(loaded);
         }
       } catch (error) {
         console.error('Auth check error:', error);

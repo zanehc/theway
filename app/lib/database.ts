@@ -94,7 +94,7 @@ export async function getOrders(status?: string, limit: number = 30) {
     return [];
   }
 
-  return data as OrderWithItems[];
+  return data as unknown as OrderWithItems[];
 }
 
 export async function getOrdersByUserId(userId: string, limit: number = 30) {
@@ -115,7 +115,7 @@ export async function getOrdersByUserId(userId: string, limit: number = 30) {
     console.error('Get orders by user id error:', error);
     return [];
   }
-  return data as OrderWithItems[];
+  return data as unknown as OrderWithItems[];
 }
 
 export async function getTodayOrdersByStatus(status: string) {
@@ -142,7 +142,7 @@ export async function getTodayOrdersByStatus(status: string) {
     console.error('Get today orders by status error:', error);
     return [];
   }
-  return data as OrderWithItems[];
+  return data as unknown as OrderWithItems[];
 }
 
 export async function getUserOrderHistory(userId: string): Promise<UserOrderHistory> {
@@ -180,7 +180,7 @@ export async function getOrderById(id: string) {
     console.error('Get order by id error:', error);
     return null;
   }
-  return data as OrderWithItems;
+  return data as unknown as OrderWithItems;
 }
 
 export async function createOrder(orderData: {
