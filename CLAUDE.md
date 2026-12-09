@@ -28,7 +28,7 @@ The native apps are a shell that loads the live site (`server.url` in `capacitor
 - Web code must guard every native call (`Capacitor.isNativePlatform()` / `isPluginAvailable()`), because the same bundle runs in browsers and in older installed app builds.
 - Stay on Capacitor 8 (`@^8` for all plugins); Capacitor 9 needs Node 24.
 - Android command-line builds need JDK 21 (Gradle 8.14 cannot run on Android Studio's bundled JDK 25): `cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ANDROID_HOME=~/Library/Android/sdk sh ./gradlew assembleDebug`
-- App icon and splash come from `assets/` (`logo-mark.svg` is the vector source). `npm run cap:assets` re-renders them (needs Google Chrome) and regenerates every iOS/Android size; text and colors live in `scripts/make-app-assets.mjs`. Android 12+ uses `res/drawable/splash_icon.xml` and the `splash_*` colors instead of the splash image.
+- App icon and splash come from `assets/` (`logo-mark.svg` is the vector source). `npm run cap:assets` re-renders them (needs Google Chrome) and regenerates every iOS/Android size; text and colors live in `scripts/make-app-assets.mjs`. Android 12+ uses `res/drawable/splash_icon.xml` and the `splash_*` colors instead of the splash image, with the tagline as a branding image (`values-v31/styles.xml`).
 - Release signing reads `android/keystore.properties` (not in git; see `android/keystore.properties.example`).
 - Push uses Firebase project `theway-ieum-cafe`. Its app config files are ignored by git (public repo) and the iOS build fails without them, so on a fresh clone download both:
   - `npx firebase-tools apps:sdkconfig ANDROID 1:743385946948:android:0737fb9f94aa55ac815511 --project theway-ieum-cafe -o android/app/google-services.json`

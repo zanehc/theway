@@ -10,8 +10,9 @@ P0에서 남은 것 — 모두 사람이 준비해야 하는 자료에 달려 �
 - APNs 인증 키(.p8)를 Apple Developer에서 발급해 Firebase 콘솔(프로젝트 설정 → 클라우드 메시징 → Apple 앱 구성)에 업로드. CLI로는 할 수 없다.
 - ~~Android 업로드 키스토어~~ — 완료. `android/upload-keystore.jks`와 `android/keystore.properties`(둘 다 git 제외)를 만들었고 `bundleRelease`가 이 키로 서명된다. **이 두 파일은 이 Mac에만 있으므로 반드시 별도로 백업한다.** 잃어버리면 Play Console에서 업로드 키 재설정을 요청해야 한다.
 - ~~Xcode 개발 팀 지정~~ — 완료. `DEVELOPMENT_TEAM = H5WZ94S364`(로컬 개발 인증서의 팀).
-- ~~앱 아이콘~~ — 완료. 로고 가이드라인 PDF에서 갈색 심볼 마크를 벡터로 추출했다(`assets/logo-mark.svg`, 메인 컬러 RGB 159·84·35). 아이콘은 흰 배경에 마크만, 스플래시는 마크 아래 "이음카페"(Paperlogy Bold)를 넣었다. 다크 모드 스플래시는 서브 컬러(RGB 196·138·84)를 쓴다. 다시 만들 때는 `npm run cap:assets`(Chrome 필요).
-  - Android 12 이상은 시스템 스플래시라 글자 없이 마크만 나온다(`res/drawable/splash_icon.xml`, 색은 `values/colors.xml`·`values-night/colors.xml`).
+- ~~앱 아이콘~~ — 완료. 로고 가이드라인 PDF에서 갈색 심볼 마크를 벡터로 추출했다(`assets/logo-mark.svg`, 메인 컬러 RGB 159·84·35). 아이콘은 흰 배경에 마크만, 스플래시(2026-12-09 개선)는 마크 → “이음카페” → 문구 “줄은 짧게, 교제는 길게”·“미리 주문하고, 준비되면 알림으로” → 화면 아래 “길을여는교회” 순서다. 문구는 `scripts/make-app-assets.mjs`의 `TAGLINE`/`SUBLINE`. 다크 모드 스플래시는 서브 컬러(RGB 196·138·84)를 쓴다. 다시 만들 때는 `npm run cap:assets`(Chrome 필요).
+  - Android 12 이상은 시스템 스플래시라 가운데에는 마크만(`res/drawable/splash_icon.xml`, 색은 `values/colors.xml`·`values-night/colors.xml`), 문구는 화면 아래 브랜딩 이미지로 나온다(`values-v31/styles.xml`, `drawable-*xxxhdpi/splash_branding.png`). 에뮬레이터(API 36)에서 라이트·다크 확인.
+  - 새 스플래시는 네이티브 리소스라 스토어 빌드로만 반영된다: iOS 빌드 2, Android versionCode 2.
   - 알림 아이콘(`ic_stat_notify.xml`)도 같은 마크로 바꿨다.
   - iOS 스플래시는 시뮬레이터에서 화면이 바로 넘어가 눈으로 확인하지 못했다. 실기기에서 확인한다.
 
