@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 
-type OrderItem = {
+export type OrderItem = {
   id?: string | null;
   menu_id?: string | null;
   quantity?: number | null;
+  unit_price?: number | null;
+  total_price?: number | null;
   notes?: string | null;
   menu?: {
     id?: string | null;
@@ -11,10 +13,11 @@ type OrderItem = {
   } | null;
 };
 
-type GroupedOrderItem = {
+export type GroupedOrderItem = {
   key: string;
   name: string;
   quantity: number;
+  amount: number;
   notes: string;
 };
 
@@ -22,7 +25,7 @@ function normalizeNotes(notes?: string | null) {
   return typeof notes === "string" ? notes.trim() : "";
 }
 
-function groupOrderItems(items: OrderItem[]) {
+export function groupOrderItems(items: OrderItem[]) {
   const grouped = new Map<string, GroupedOrderItem>();
 
   items.forEach((item, index) => {
@@ -31,10 +34,12 @@ function groupOrderItems(items: OrderItem[]) {
     const notes = normalizeNotes(item.notes);
     const key = `${menuId || name}::${name}::${notes}`;
     const quantity = Math.max(0, Number(item.quantity || 0));
+    const amount = Number(item.total_price ?? Number(item.unit_price || 0) * quantity) || 0;
     const existing = grouped.get(key);
 
     if (existing) {
       existing.quantity += quantity;
+      existing.amount += amount;
       return;
     }
 
@@ -42,6 +47,7 @@ function groupOrderItems(items: OrderItem[]) {
       key: key || `menu-${index}`,
       name,
       quantity,
+      amount,
       notes,
     });
   });
@@ -82,7 +88,16 @@ function writeStoredKeys(storageKey: string, keys: Set<string>) {
   }
 }
 
-export default function OrderItemBadges({ items, orderId }: { items?: OrderItem[]; orderId?: string | null }) {
+export default function OrderItemBadges({
+  items,
+  orderId,
+  compact = false,
+}: {
+  items?: OrderItem[];
+  orderId?: string | null;
+  /** Smaller, left-aligned badges for dense lists. */
+  compact?: boolean;
+}) {
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const groupedItems = useMemo(() => groupOrderItems(items || []), [items]);
   const storageKey = useMemo(() => getStorageKey(orderId), [orderId]);
@@ -112,7 +127,7 @@ export default function OrderItemBadges({ items, orderId }: { items?: OrderItem[
   };
 
   return (
-    <div className="flex flex-wrap justify-start gap-2 sm:justify-center">
+    <div className={compact ? "flex flex-wrap justify-start gap-1.5" : "flex flex-wrap justify-start gap-2 sm:justify-center"}>
       {groupedItems.map((item) => {
         const isSelected = selectedKeys.has(item.key);
 
@@ -122,7 +137,9 @@ export default function OrderItemBadges({ items, orderId }: { items?: OrderItem[
             type="button"
             aria-pressed={isSelected}
             onClick={() => toggleSelected(item.key)}
-            className={`inline-flex max-w-full flex-col rounded-2xl border px-3 py-1.5 text-left text-sm font-black leading-tight shadow-sm transition-colors sm:text-[15px] ${
+            className={`inline-flex max-w-full flex-col rounded-2xl border text-left font-black leading-tight shadow-sm transition-colors ${
+              compact ? "min-h-9 justify-center px-2.5 py-1 text-[13px]" : "px-3 py-1.5 text-sm sm:text-[15px]"
+            } ${
               isSelected
                 ? "border-primary bg-primary text-white"
                 : "border-primary/20 bg-primary/10 text-ink hover:border-primary/40 hover:bg-primary/15"

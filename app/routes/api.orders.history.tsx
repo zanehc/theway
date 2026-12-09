@@ -14,6 +14,8 @@ const ORDER_SELECT = `
   payment_status,
   payment_method,
   notes,
+  discount_amount,
+  cancellation_reason,
   created_at,
   order_items (
     id,
@@ -109,51 +111,37 @@ function mergeOrdersById(orderGroups: any[][], limit: number) {
   return sortOrdersByCreatedAtDesc(Array.from(merged.values())).slice(0, limit);
 }
 
-async function addEditingFlags(
-  serviceClient: any,
-  orders: any[]
-) {
-  const pendingOrderIds = orders
-    .filter((order) => order?.id && order.status === "pending")
-    .map((order) => order.id);
+const EDIT_LOCK_WINDOW_MS = 10 * 60 * 1000;
 
-  if (pendingOrderIds.length === 0) return orders;
-
+// Edit locks are short-lived, so one time-window query (run alongside the order query)
+// replaces a second round trip keyed by the pending order ids.
+async function fetchEditingOrderIds(serviceClient: SupabaseClient) {
+  const since = new Date(Date.now() - EDIT_LOCK_WINDOW_MS).toISOString();
   const { data, error } = await serviceClient
     .from("notifications")
     .select("order_id, type, created_at")
-    .in("order_id", pendingOrderIds)
     .in("type", ["order_editing_start", "order_editing_end"])
+    .gte("created_at", since)
     .order("created_at", { ascending: false });
 
   if (error) {
     console.error("[orders/history] edit lock lookup failed:", error);
-    return orders;
+    return new Set<string>();
   }
 
-  const latestByOrder = new Map<string, { order_id: string; type: string; created_at: string }>();
-  const rows = (data || []) as Array<{ order_id?: string | null; type?: string | null; created_at?: string | null }>;
+  const latestTypeByOrder = new Map<string, string>();
+  const rows = (data || []) as Array<{ order_id?: string | null; type?: string | null }>;
   for (const row of rows) {
-    if (row.order_id && !latestByOrder.has(row.order_id)) {
-      latestByOrder.set(row.order_id, {
-        order_id: row.order_id,
-        type: row.type || '',
-        created_at: row.created_at || '',
-      });
+    if (row.order_id && !latestTypeByOrder.has(row.order_id)) {
+      latestTypeByOrder.set(row.order_id, row.type || "");
     }
   }
 
-  const now = Date.now();
-  return orders.map((order) => {
-    const latest = latestByOrder.get(order.id);
-    const latestTime = latest?.created_at ? new Date(latest.created_at).getTime() : 0;
-    const isFreshStart =
-      latest?.type === "order_editing_start" &&
-      Number.isFinite(latestTime) &&
-      now - latestTime < 10 * 60 * 1000;
-
-    return { ...order, is_editing: isFreshStart };
+  const editing = new Set<string>();
+  latestTypeByOrder.forEach((type, orderId) => {
+    if (type === "order_editing_start") editing.add(orderId);
   });
+  return editing;
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {
@@ -170,7 +158,17 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const userId = auth.user.id;
   const serviceClient = auth.db;
 
-  const { profile, error: profileError } = await resolveUserProfile(serviceClient, auth.user);
+  // Supabase is in another region than the server, so every sequential query costs a full
+  // round trip. The profile lookup and the user's own orders do not depend on each other.
+  const [{ profile, error: profileError }, ownResult] = await Promise.all([
+    resolveUserProfile(serviceClient, auth.user),
+    serviceClient
+      .from("orders")
+      .select(ORDER_SELECT)
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(limit),
+  ]);
 
   if (profileError) {
     console.error("[orders/history] users 테이블 조회 실패:", profileError);
@@ -180,29 +178,29 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const isAdmin = profile?.role === "admin" || profile?.role === "staff";
 
   // 관리자/스태프: 전체 주문 조회 (service role, RLS 우회)
-  // 일반 고객: 본인 주문만 (anon key + JWT)
   if (isAdmin) {
-    const { data, error } = await serviceClient
-      .from("orders")
-      .select(ORDER_SELECT)
-      .order("created_at", { ascending: false })
-      .limit(limit);
+    const [{ data, error }, editingIds] = await Promise.all([
+      serviceClient
+        .from("orders")
+        .select(ORDER_SELECT)
+        .order("created_at", { ascending: false })
+        .limit(limit),
+      fetchEditingOrderIds(serviceClient),
+    ]);
 
     if (error) {
       console.error("Admin order history error:", error);
       return json({ error: "주문 내역을 불러오지 못했습니다.", orders: [] }, { status: 500 });
     }
 
-    const orders = await addEditingFlags(serviceClient, data || []);
+    const orders = (data || []).map((order: any) => ({
+      ...order,
+      is_editing: order.status === "pending" && editingIds.has(order.id),
+    }));
     return json({ orders, isAdmin: true }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  const { data: ownOrders, error: ownOrdersError } = await serviceClient
-    .from("orders")
-    .select(ORDER_SELECT)
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(limit);
+  const { data: ownOrders, error: ownOrdersError } = ownResult;
 
   if (ownOrdersError) {
     console.error("API get own order history error:", ownOrdersError);
