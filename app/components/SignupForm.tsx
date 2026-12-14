@@ -105,9 +105,10 @@ export function SignupForm({ onSwitchToLogin }: SignupFormProps) {
       // 2. users 테이블에 사용자 정보 저장
       const userId = data.user?.id;
       if (userId) {
-        console.log('users 테이블에 저장 시작:', userId);
-        
-        const { error: insertError } = await supabase.from('users').insert({
+        // 이메일 인증 전에는 세션이 없다(로그인 전 요청은 DB 가 막는다).
+        // 그때는 여기서 저장하지 않고, 인증 후 첫 로그인에서 프로필 저장(/api/profile-save)이
+        // 가입 때 남긴 정보(user_metadata)로 행을 만든다.
+        const { error: insertError } = !data.session ? { error: null } : await supabase.from('users').insert({
           id: userId,
           email: email.trim(),
           name: name.trim(),

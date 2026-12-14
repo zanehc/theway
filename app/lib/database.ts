@@ -66,7 +66,7 @@ export async function getMenusByCategory(category: string) {
 
 // Order queries
 export async function getOrders(status?: string, limit: number = 30) {
-  let query = supabase
+  let query = getWriteClient()
     .from('orders')
     .select(`
       *,
@@ -98,7 +98,7 @@ export async function getOrders(status?: string, limit: number = 30) {
 }
 
 export async function getOrdersByUserId(userId: string, limit: number = 30) {
-  const { data, error } = await supabase
+  const { data, error } = await getWriteClient()
     .from('orders')
     .select(`
       *,
@@ -124,7 +124,7 @@ export async function getTodayOrdersByStatus(status: string) {
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
 
-  const { data, error } = await supabase
+  const { data, error } = await getWriteClient()
     .from('orders')
     .select(`
       *,
@@ -164,7 +164,7 @@ export async function getUserOrderHistory(userId: string): Promise<UserOrderHist
 }
 
 export async function getOrderById(id: string) {
-  const { data, error } = await supabase
+  const { data, error } = await getWriteClient()
     .from('orders')
     .select(`
       *,
@@ -363,7 +363,7 @@ export async function getSalesStatistics(period: 'today' | 'week' | 'month' = 't
       break;
   }
 
-  const { data: orders, error } = await supabase
+  const { data: orders, error } = await getWriteClient()
     .from('orders')
     .select(`
       *,
@@ -579,7 +579,7 @@ export async function getTodayOrderStatusStats() {
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
 
-  const { data: orders, error } = await supabase
+  const { data: orders, error } = await getWriteClient()
     .from('orders')
     .select('*')
     .gte('created_at', today.toISOString())
@@ -646,7 +646,7 @@ export async function getWeeklySalesForLast4Weeks() {
   const weeklyStats = [];
 
   for (const week of weeks) {
-    const { data: orders, error } = await supabase
+    const { data: orders, error } = await getWriteClient()
       .from('orders')
       .select('*')
       .gte('created_at', week.startDate.toISOString())
@@ -688,7 +688,7 @@ export async function getWeeklySalesForLast4Weeks() {
 
 // 일별 매출 조회 (주문이 일어난 일자들만)
 export async function getDailySales(startDate?: string, endDate?: string) {
-  let query = supabase
+  let query = getWriteClient()
     .from('orders')
     .select('*')
     .order('created_at', { ascending: false });

@@ -149,7 +149,7 @@ export default function App() {
 
       const profile = normalizeProfile(data || {
         name: authUser.user_metadata?.name || authUser.email?.split('@')[0] || '',
-        church_group: '',
+        church_group: authUser.user_metadata?.church_group || '',
       });
       setUserProfile(profile);
       setShowChurchGroupModal(!isProfileComplete(profile));

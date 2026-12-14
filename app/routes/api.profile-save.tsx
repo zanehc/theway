@@ -164,6 +164,9 @@ export async function action({ request }: ActionFunctionArgs) {
   }
 
   // 4) 완전 신규 유저 → INSERT
+  // 이메일 가입자는 인증 전에 users 행을 만들 수 없으므로, 가입 때 동의한 약관 값은
+  // 검증된 토큰의 user_metadata 에서 옮긴다.
+  const metadata = auth.user.user_metadata || {};
   const { error: insertError } = await db
     .from("users")
     .insert({
@@ -172,6 +175,10 @@ export async function action({ request }: ActionFunctionArgs) {
       name,
       church_group: churchGroup,
       role: "customer",
+      terms_service: metadata.terms_service === true,
+      terms_privacy: metadata.terms_privacy === true,
+      terms_location: metadata.terms_location === true,
+      terms_promo: metadata.terms_promo === true,
       updated_at: new Date().toISOString(),
     });
 
