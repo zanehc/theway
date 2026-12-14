@@ -10,6 +10,7 @@ import { MenuListSkeleton } from "~/components/LoadingSkeleton";
 import { getAccessToken } from "~/lib/authClient";
 import { useNotifications } from "~/contexts/NotificationContext";
 import OrderReviewSheet, { type ItemOptions, type ReviewCartItem } from "~/components/OrderReviewSheet";
+import { priceOrderItems, couponDiscount, OrderPricingError } from "~/lib/orderPricing.server";
 
 // 메뉴 데이터 캐시 (메뉴는 자주 변경되지 않으므로 더 긴 캐시 시간)
 const menuCache = { data: null as any, timestamp: 0 };
@@ -260,8 +261,6 @@ export async function action({ request }: ActionFunctionArgs) {
         return json({ error: '고객명과 주문 항목을 입력해주세요.' }, { status: 400 });
       }
 
-      const subtotal = items.reduce((sum: number, item: any) => sum + item.total_price, 0);
-
       const serverSupabase = createServerSupabaseClient();
       const { data: authData, error: authError } = accessToken
         ? await serverSupabase.auth.getUser(accessToken)
@@ -272,8 +271,11 @@ export async function action({ request }: ActionFunctionArgs) {
         return json({ error: '로그인 정보가 확인되지 않아 주문을 생성할 수 없습니다. 다시 로그인 해주세요.' }, { status: 400 });
       }
 
-      const writeClient = createServerSupabaseClient(accessToken);
-      const { data: profile } = await writeClient
+      // 금액은 서버가 메뉴 가격으로 계산한다 (화면이 보낸 가격은 쓰지 않음).
+      const priced = await priceOrderItems(items, serverSupabase);
+      const subtotal = priced.subtotal;
+
+      const { data: profile } = await serverSupabase
         .from('users')
         .select('name, church_group')
         .eq('id', finalUserId)
@@ -303,10 +305,7 @@ export async function action({ request }: ActionFunctionArgs) {
           return json({ error: '사용할 수 없는 쿠폰입니다. 다시 확인해주세요.' }, { status: 400 });
         }
 
-        discountAmount = Math.min(
-          subtotal,
-          Math.round((subtotal * coupon.discount_percent) / 100)
-        );
+        discountAmount = couponDiscount(subtotal, coupon.discount_percent);
         appliedCouponId = coupon.id;
       }
 
@@ -339,9 +338,10 @@ export async function action({ request }: ActionFunctionArgs) {
           total_amount: finalAmount,
           coupon_id: appliedCouponId,
           discount_amount: discountAmount,
-          items: items,
+          items: priced.items,
         },
-        writeClient
+        // 일반 사용자는 orders/order_items 에 직접 쓰지 못한다(RLS). 검증·계산을 마친 서버가 service role 로 넣는다.
+        serverSupabase
       );
 
       // 1회용 쿠폰 소진 (주문 생성 후)
@@ -356,6 +356,9 @@ export async function action({ request }: ActionFunctionArgs) {
       console.log('📝 Order user_id check:', { orderUserId: result.user_id, finalUserId });
       return json({ success: true, orderId: result.id });
     } catch (error) {
+      if (error instanceof OrderPricingError) {
+        return json({ error: error.message }, { status: 400 });
+      }
       console.error('Create order error:', error);
       // DB 오류 원문은 위 서버 로그에만 남기고 화면에는 내보내지 않는다.
       return json({
@@ -431,8 +434,11 @@ export async function action({ request }: ActionFunctionArgs) {
         return json({ error: '본인 주문만 수정할 수 있습니다.' }, { status: 403 });
       }
 
-      const totalAmount = items.reduce((sum: number, item: any) => sum + Number(item.total_price || 0), 0);
-      const orderItems = items.map((item: any) => ({
+      // 수정 화면은 쿠폰 없이 품목 합계를 보여주고, 저장도 그 합계로 해 왔다(기존 동작 유지).
+      // 금액만 서버가 메뉴 가격으로 다시 계산한다.
+      const priced = await priceOrderItems(items, serverSupabase);
+      const totalAmount = priced.subtotal;
+      const orderItems = priced.items.map((item) => ({
         order_id: orderId,
         menu_id: item.menu_id,
         quantity: item.quantity,
@@ -478,6 +484,9 @@ export async function action({ request }: ActionFunctionArgs) {
 
       return json({ success: true, orderId, updated: true });
     } catch (error) {
+      if (error instanceof OrderPricingError) {
+        return json({ error: error.message }, { status: 400 });
+      }
       console.error('Update order action error:', error);
       return json({ error: '주문 수정에 실패했습니다.' }, { status: 400 });
     }
