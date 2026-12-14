@@ -19,6 +19,8 @@ import { usePushSubscription } from "./hooks/usePushSubscription";
 import { useNativePush } from "./hooks/useNativePush";
 import { NativeBridge } from "./components/NativeBridge";
 import { applyTheme, getThemeChoice, themeInitScript } from "./lib/theme";
+import { BootSplash } from "./components/BootSplash";
+import { bootSplashScript, markAuthReady } from "./lib/bootSplash";
 
 type UserProfile = {
   name: string;
@@ -30,6 +32,8 @@ export const links: LinksFunction = () => [
   // Paperlogy 는 public/fonts 에서 직접 제공한다. 본문(Regular)과 제목(Bold)만 먼저 받아 둔다.
   { rel: "preload", href: "/fonts/Paperlogy-4Regular.woff2", as: "font", type: "font/woff2", crossOrigin: "anonymous" },
   { rel: "preload", href: "/fonts/Paperlogy-7Bold.woff2", as: "font", type: "font/woff2", crossOrigin: "anonymous" },
+  // 시작 로딩 화면의 작은 안내 문구(app/components/BootSplash.tsx)
+  { rel: "preload", href: "/fonts/Paperlogy-5Medium.woff2", as: "font", type: "font/woff2", crossOrigin: "anonymous" },
 ];
 
 export const meta: MetaFunction = () => {
@@ -59,6 +63,11 @@ export default function App() {
   // userRole 은 프로필 조회 전까지 낙관적으로 'customer' 라서, 실제 역할이 확인됐는지를 따로 알려준다.
   // (관리자 화면이 새로고침 직후 관리자를 튕겨내지 않도록 admin.tsx 가 이 값을 기다린다)
   const [roleResolved, setRoleResolved] = useState(false);
+
+  // 세션 확인이 끝나면 시작 로딩 화면이 물러날 수 있다(첫 화면 준비와 함께).
+  useEffect(() => {
+    if (authChecked) markAuthReady();
+  }, [authChecked]);
 
   usePushSubscription(user?.id);
   useNativePush(user?.id);
@@ -237,6 +246,8 @@ export default function App() {
         <meta name="theme-color" content="#f8f8f8" suppressHydrationWarning />
         {/* 저장된 테마를 첫 페인트 전에 적용 (깜빡임 방지) */}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        {/* 로그인·약관 화면은 시작 로딩 화면 없이 바로 보인다 */}
+        <script dangerouslySetInnerHTML={{ __html: bootSplashScript }} />
         <Meta />
         <Links />
         {/* 환경 변수를 가장 먼저 설정 (다른 스크립트보다 앞서 실행) */}
@@ -247,6 +258,7 @@ export default function App() {
         />
       </head>
       <body className="h-full min-h-screen bg-surface-soft text-body" suppressHydrationWarning>
+        <BootSplash />
         <NotificationProvider userId={user?.id} userRole={userRole}>
           <div className="app-container">
             <div className="main-content pb-24">

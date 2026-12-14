@@ -24,8 +24,12 @@ const config: CapacitorConfig = {
   },
   plugins: {
     SplashScreen: {
-      launchShowDuration: 1200,
+      // The web page hides the splash as soon as its loading screen (app/components/BootSplash.tsx),
+      // drawn exactly like the splash image, is on screen. This duration is only the upper limit
+      // for when the page cannot load.
+      launchShowDuration: 5000,
       launchAutoHide: true,
+      launchFadeOutDuration: 200,
       // Matches the light page background (--c-surface-soft) in app/tailwind.css.
       backgroundColor: '#f8f8f8',
       showSpinner: false,

@@ -12,6 +12,7 @@ import { LoginForm } from "~/components/LoginForm";
 import { SignupForm } from "~/components/SignupForm";
 import ModalPortal from "~/components/ModalPortal";
 import { HomeSkeleton } from "~/components/LoadingSkeleton";
+import { markPageReady } from "~/lib/bootSplash";
 
 type CalendarEvent = {
   title?: string;
@@ -346,6 +347,11 @@ export default function Index() {
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // 첫 화면이 그려졌으면 시작 로딩 화면이 물러나도 된다.
+  useEffect(() => {
+    if (mounted) markPageReady();
+  }, [mounted]);
 
   // 에러 및 성공 메시지 처리
   useEffect(() => {

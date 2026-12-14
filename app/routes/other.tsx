@@ -299,6 +299,15 @@ export default function OtherPage() {
                     </svg>
                     더웨이AI
                   </button>
+                  <button
+                    onClick={() => navigate("/admin/activity")}
+                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-hairline bg-secondary-bg px-4 text-sm font-black text-ink transition-colors hover:bg-secondary-pressed"
+                  >
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                    </svg>
+                    이용 현황 · 사용자 조회
+                  </button>
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => navigate("/admin/orders")} className="min-h-12 w-full rounded-2xl border border-hairline bg-secondary-bg px-4 text-sm font-bold text-ink transition-colors hover:bg-secondary-pressed">
                       주문 관리
