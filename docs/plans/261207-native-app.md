@@ -63,6 +63,7 @@ P1~P3 코드 (커밋 `0d02a2f`, 웹 배포로 반영)
   - 2026-12-08 Guideline 2.1 정보 요청: 답변을 메모에 저장(`docs/store/app-review-notes.md`). 실기기 화면 녹화(가입·로그인·탈퇴 포함)를 붙여 해결 센터에 답장해야 한다.
   - 2026-12-09 빌드 2(새 스플래시)를 `xcodebuild archive` + `-exportArchive`(destination upload, `-allowProvisioningUpdates`)로 업로드하고 1.0 버전의 빌드를 2로 교체(재제출은 화면 녹화 답장과 함께). Xcode에 로그인된 계정을 쓰므로 API 키가 필요 없다.
   - 2026-12-09 오후 6:02 실기기 화면 녹화(57초, 실행→스플래시→로그인→홈→최근주문→주문→기타→마이페이지→회원 탈퇴)와 답변을 해결 센터에 회신하고 1.0(빌드 2)을 재제출. 상태 "심사 대기 중".
+  - 2026-12-14 시작 로딩 화면(스플래시와 같은 그림 + 진행 막대, `app/components/BootSplash.tsx`)에 맞춰 네이티브 스플래시가 웹이 닫을 때까지 최대 5초 기다리도록 바꾼 빌드: Android versionCode 3(1.0)을 비공개 테스트(Alpha)에 올려 Google 검토에 전송, iOS 빌드 3(1.0)을 App Store Connect에 업로드(App Store Connect 웹 로그아웃 상태라 심사 제출은 소유자 몫).
   - TestFlight 내부 그룹 "운영팀" 생성, 계정 소유자 초대(실기기 녹화용). 심사용 계정은 admin 역할.
 
 확인하며 알게 된 것
