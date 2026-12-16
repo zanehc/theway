@@ -56,7 +56,7 @@ P1~P3 코드 (커밋 `0d02a2f`, 웹 배포로 반영)
   - 2026-12-08 Google 검토 통과, 비공개 테스트 게시됨.
   - 2026-12-09 버전 2(1.0, 새 스플래시)를 비공개 테스트에 올려 Google 검토에 전송, 같은 날 오후 1:52 검토 통과·게시.
   - 남음: 테스터에게 참여 링크(`https://play.google.com/apps/testing/com.theway.cafe`) 공유, 12명 이상이 참여·설치한 상태로 14일 유지 → 프로덕션 액세스 신청.
-- App Store Connect: 1.0 심사 제출 완료(심사 대기 중, 최대 48시간).
+- App Store Connect: 1.0 심사 통과, App Store 출시(2026-12-16 확인). 링크 `https://apps.apple.com/kr/app/id6843975332`.
   - 스크린샷 4장(`assets/store/ios-6.3/`), 설명·프로모션 텍스트·키워드·지원 URL·저작권, 심사 메모·연락처·심사용 계정, 빌드 1.0(1) 연결.
   - 가격 무료, 판매 지역 174곳(중국 본토 제외: 보안 평가·AIGC 신고가 필요해서).
   - Firebase에 APNs 키 `N2J7NTD43B`를 프로덕션 칸에 업로드 완료(2026-12-08). Xcode에서 직접 실행하는 디버그 빌드까지 푸시를 받으려면 같은 파일을 개발 칸에도 올린다.
@@ -64,6 +64,8 @@ P1~P3 코드 (커밋 `0d02a2f`, 웹 배포로 반영)
   - 2026-12-09 빌드 2(새 스플래시)를 `xcodebuild archive` + `-exportArchive`(destination upload, `-allowProvisioningUpdates`)로 업로드하고 1.0 버전의 빌드를 2로 교체(재제출은 화면 녹화 답장과 함께). Xcode에 로그인된 계정을 쓰므로 API 키가 필요 없다.
   - 2026-12-09 오후 6:02 실기기 화면 녹화(57초, 실행→스플래시→로그인→홈→최근주문→주문→기타→마이페이지→회원 탈퇴)와 답변을 해결 센터에 회신하고 1.0(빌드 2)을 재제출. 상태 "심사 대기 중".
   - 2026-12-14 시작 로딩 화면(스플래시와 같은 그림 + 진행 막대, `app/components/BootSplash.tsx`)에 맞춰 네이티브 스플래시가 웹이 닫을 때까지 최대 5초 기다리도록 바꾼 빌드: Android versionCode 3(1.0)을 비공개 테스트(Alpha)에 올려 Google 검토에 전송, iOS 빌드 3(1.0)을 App Store Connect에 업로드(App Store Connect 웹 로그아웃 상태라 심사 제출은 소유자 몫).
+  - 2026-12-16 7일째 "심사 대기 중"이라 신속 심사를 요청(developer.apple.com/contact/app-store/?topic=expedite, 앱 목록에서 이음카페·iOS 선택). 양식에 사유 입력란은 없고, 접수 확인 문구는 "We'll expedite review for 이음카페." 반려 후 재제출해도 신속 대기열로 자동 복귀한다.
+  - 2026-12-16 신속 심사 요청 뒤 같은 날 승인·출시 확인: iTunes lookup(`itunes.apple.com/lookup?id=6843975332&country=kr`)에 이음카페 1.0이 조회되고 스토어 페이지가 200으로 응답.
   - TestFlight 내부 그룹 "운영팀" 생성, 계정 소유자 초대(실기기 녹화용). 심사용 계정은 admin 역할.
 
 확인하며 알게 된 것
