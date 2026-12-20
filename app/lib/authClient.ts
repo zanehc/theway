@@ -25,9 +25,31 @@ async function unregisterDeviceToken() {
   try { window.localStorage.removeItem(DEVICE_TOKEN_STORAGE_KEY); } catch { /* storage unavailable */ }
 }
 
+/** Stops web push to this browser for the signed-in user (the browser's own subscription stays for the next login). */
+async function unregisterWebPush() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager?.getSubscription();
+    if (!subscription) return;
+    const accessToken = await getAccessToken();
+    if (!accessToken) return;
+    await fetch('/api/push-subscribe', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: subscription.endpoint }),
+    });
+  } catch { /* offline: the next person to sign in on this browser takes the subscription over */ }
+}
+
 export async function signOutAndClearSession() {
-  // 로그아웃한 봉사자 폰에 주문 알림이 계속 가지 않도록, 세션을 지우기 전에 기기 토큰부터 해제한다.
-  if (typeof window !== 'undefined') await unregisterDeviceToken();
+  // 로그아웃한 사람에게 이 기기로 알림이 계속 가지 않도록, 세션을 지우기 전에 앱 토큰과 브라우저 구독을 해제한다.
+  if (typeof window !== 'undefined') {
+    await Promise.all([
+      unregisterDeviceToken(),
+      Promise.race([unregisterWebPush(), new Promise<void>((resolve) => setTimeout(resolve, 1500))]),
+    ]);
+  }
 
   // 스토리지를 먼저 지워서 redirect 후 getSession()이 null을 반환하도록 보장
   if (typeof window !== 'undefined') {

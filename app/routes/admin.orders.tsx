@@ -4,7 +4,7 @@ import { useLoaderData, useOutletContext, useNavigation } from "@remix-run/react
 import { useState, useEffect } from "react";
 import { supabase } from "~/lib/supabase";
 import type { OrderStatus } from "~/types";
-import { useNotifications } from "~/contexts/NotificationContext";
+import { markOwnOrderAction, useNotifications } from "~/contexts/NotificationContext";
 import OrderCancellationModal from "~/components/OrderCancellationModal";
 import { OrderListSkeleton } from "~/components/LoadingSkeleton";
 import OrderStatusProgress from "~/components/orders/OrderStatusProgress";
@@ -71,6 +71,11 @@ export default function AdminOrdersPage() {
   const requestAdminOrderUpdate = async (payload: Record<string, unknown>) => {
     const accessToken = await getAccessToken();
     if (!accessToken) throw new Error('로그인 세션을 확인하지 못했습니다.');
+
+    // 내가 바꾼 상태는 아래 토스트로 알린다. 같은 일로 오는 알림은 이 화면에 다시 띄우지 않는다.
+    if (payload.intent === 'updateStatus' && typeof payload.orderId === 'string') {
+      markOwnOrderAction(payload.orderId);
+    }
 
     const res = await fetch('/api/admin-orders', {
       method: 'POST',

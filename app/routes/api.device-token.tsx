@@ -49,5 +49,37 @@ export async function action({ request }: ActionFunctionArgs) {
     console.error("Device token save failed:", error);
     return json({ error: "알림 등록에 실패했습니다." }, { status: 500 });
   }
+
+  // The app got a new token: the one it had before would show every alert a second time.
+  const previousToken = readToken(body?.previousToken);
+  if (previousToken && previousToken !== token) {
+    const { error: previousError } = await auth.db
+      .from("device_tokens")
+      .delete()
+      .eq("token", previousToken)
+      .eq("user_id", auth.user.id);
+    if (previousError) console.error("Previous device token delete failed:", previousError);
+  }
+
+  // This phone now gets app push, so its browser subscription (from before the app was installed)
+  // would show every alert twice. Rows saved before `platform` existed are matched by push service;
+  // a desktop browser caught by that saves itself again, marked desktop, the next time it opens the site.
+  const phonePushService = platform === "ios" ? "https://web.push.apple.com/%" : "https://fcm.googleapis.com/%";
+  const [marked, unmarked] = await Promise.all([
+    auth.db.from("push_subscriptions").delete().eq("user_id", auth.user.id).eq("platform", platform),
+    auth.db
+      .from("push_subscriptions")
+      .delete()
+      .eq("user_id", auth.user.id)
+      .is("platform", null)
+      .like("endpoint", phonePushService),
+  ]);
+  // 42703 / PGRST204: the platform column (migration 20261220120000) is not there yet.
+  for (const result of [marked, unmarked]) {
+    if (result.error && result.error.code !== "42703" && result.error.code !== "PGRST204") {
+      console.error("Browser subscription cleanup failed:", result.error);
+    }
+  }
+
   return json({ success: true });
 }

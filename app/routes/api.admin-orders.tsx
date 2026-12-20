@@ -17,20 +17,29 @@ function getOrderNumberLabel(order: { id?: string | null; order_number?: string 
   return orderNumber ? `#${orderNumber}` : '';
 }
 
-function getStatusMessage(orderNumber: string, status: string, cancellationReason?: string) {
+/**
+ * @param ownerName 주문자 본인이 아닌 같은 목장 식구에게 보낼 때의 주문자 이름.
+ *   이름이 없으면 "픽업해주세요" 같은 안내가 받는 사람 자신의 주문처럼 읽힌다.
+ */
+function getStatusMessage(orderNumber: string, status: string, cancellationReason?: string, ownerName?: string) {
+  const subject = ownerName ? `${ownerName}님의 주문이` : "주문이";
   switch (status) {
     case "preparing":
-      return `주문이 제조 중입니다. (주문번호: ${orderNumber})`;
+      return `${subject} 제조 중입니다. (주문번호: ${orderNumber})`;
     case "ready":
-      return `주문이 완료되었습니다! 픽업해주세요. (주문번호: ${orderNumber})`;
+      return ownerName
+        ? `${subject} 준비되었습니다. (주문번호: ${orderNumber})`
+        : `주문이 완료되었습니다! 픽업해주세요. (주문번호: ${orderNumber})`;
     case "completed":
-      return `주문이 픽업 완료되었습니다. 감사합니다! (주문번호: ${orderNumber})`;
+      return ownerName
+        ? `${subject} 픽업 완료되었습니다. (주문번호: ${orderNumber})`
+        : `주문이 픽업 완료되었습니다. 감사합니다! (주문번호: ${orderNumber})`;
     case "cancelled":
       return cancellationReason
-        ? `주문이 취소되었습니다. 사유: ${cancellationReason} (주문번호: ${orderNumber})`
-        : `주문이 취소되었습니다. (주문번호: ${orderNumber})`;
+        ? `${subject} 취소되었습니다. 사유: ${cancellationReason} (주문번호: ${orderNumber})`
+        : `${subject} 취소되었습니다. (주문번호: ${orderNumber})`;
     default:
-      return `주문 상태가 변경되었습니다: ${status} (주문번호: ${orderNumber})`;
+      return `${ownerName ? `${ownerName}님의 주문` : "주문"} 상태가 변경되었습니다: ${status} (주문번호: ${orderNumber})`;
   }
 }
 
@@ -76,13 +85,17 @@ async function getNotificationRecipientIds(
   return Array.from(recipientIds);
 }
 
+/** 주문자에게는 자기 주문으로, 같은 목장 식구에게는 누구의 주문인지 밝혀서 알린다. */
 async function notifyOrderRecipients(
   supabase: SupabaseClient,
   order: { user_id?: string | null; customer_name?: string | null; church_group?: string | null },
-  notification: { order_id: string; type: string; message: string },
-  pushPayload: PushPayload
+  notification: { order_id: string; type: string },
+  messages: { owner: string; member: string },
+  pushPayload: Omit<PushPayload, "body">
 ) {
   const recipientIds = await getNotificationRecipientIds(supabase, order);
+  const ownerIds = recipientIds.filter((userId) => userId === order.user_id);
+  const memberIds = recipientIds.filter((userId) => userId !== order.user_id);
 
   await Promise.all([
     ...recipientIds.map((userId) =>
@@ -90,10 +103,11 @@ async function notifyOrderRecipients(
         user_id: userId,
         order_id: notification.order_id,
         type: notification.type,
-        message: notification.message,
+        message: userId === order.user_id ? messages.owner : messages.member,
       })
     ),
-    sendPush(supabase, recipientIds, pushPayload),
+    sendPush(supabase, ownerIds, { ...pushPayload, body: messages.owner }),
+    sendPush(supabase, memberIds, { ...pushPayload, body: messages.member }),
   ]);
 }
 
@@ -234,22 +248,17 @@ export async function action({ request }: ActionFunctionArgs) {
     }
 
     const orderNumber = getOrderNumberLabel(order);
-    const message = getStatusMessage(orderNumber, status, cancellationReason);
+    const ownerName = normalizeProfileValue(order.customer_name);
+    const type = status === "cancelled" ? "order_cancelled" : "order_status";
     await notifyOrderRecipients(
       admin.supabase,
       order,
+      { order_id: orderId, type },
       {
-        order_id: orderId,
-        type: status === "cancelled" ? "order_cancelled" : "order_status",
-        message,
+        owner: getStatusMessage(orderNumber, status, cancellationReason),
+        member: getStatusMessage(orderNumber, status, cancellationReason, ownerName || undefined),
       },
-      {
-        title: "이음카페",
-        body: message,
-        orderId,
-        url: "/orders/history",
-        tag: `${orderId}:${status === "cancelled" ? "order_cancelled" : "order_status"}`,
-      }
+      { title: "이음카페", orderId, url: "/orders/history", tag: `${orderId}:${type}` }
     );
 
     return json({ success: true, order }, { headers: { "Cache-Control": "no-store" } });

@@ -18,6 +18,14 @@ async function getToken(): Promise<string | null> {
   return session?.access_token || null;
 }
 
+/** Phone browser or PC: the server skips a phone browser when the same person has the app on that phone. */
+function browserPlatform(): "ios" | "android" | "desktop" {
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) return "android";
+  if (/iPhone|iPad|iPod/i.test(ua)) return "ios";
+  return "desktop";
+}
+
 async function registerAndSubscribe() {
   // 앱에서는 네이티브 푸시(useNativePush)를 쓴다. 웹 푸시까지 받으면 알림이 두 번 온다.
   if (isNativeApp()) return;
@@ -49,7 +57,7 @@ async function registerAndSubscribe() {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(subscription.toJSON()),
+      body: JSON.stringify({ ...subscription.toJSON(), platform: browserPlatform() }),
     });
   } catch (err) {
     console.error("Push subscription failed:", err);

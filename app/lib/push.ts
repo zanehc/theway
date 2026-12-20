@@ -86,6 +86,9 @@ async function sendWebPush(db: SupabaseClient, userIds: string[], payload: PushP
   }
   if (!subs?.length) return 0;
 
+  // One browser gets each alert once, even if its subscription is saved under two of the recipients.
+  const targets = Array.from(new Map(subs.map((sub) => [sub.endpoint, sub])).values());
+
   // Same fields public/sw.js reads.
   const message = JSON.stringify({
     title: payload.title,
@@ -96,7 +99,7 @@ async function sendWebPush(db: SupabaseClient, userIds: string[], payload: PushP
   });
 
   await Promise.all(
-    subs.map(async (sub) => {
+    targets.map(async (sub) => {
       try {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
@@ -106,14 +109,14 @@ async function sendWebPush(db: SupabaseClient, userIds: string[], payload: PushP
         const status = (err as { statusCode?: number }).statusCode;
         if (status === 404 || status === 410) {
           // The browser dropped the subscription; stop sending to it.
-          await db.from("push_subscriptions").delete().eq("user_id", sub.user_id).eq("endpoint", sub.endpoint);
+          await db.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
         } else {
           console.error("Web push send error:", status ?? err);
         }
       }
     })
   );
-  return subs.length;
+  return targets.length;
 }
 
 // ── App push (FCM HTTP v1) ───────────────────────────────────
@@ -194,6 +197,8 @@ function buildFcmMessage(token: string, payload: PushPayload) {
   const data: Record<string, string> = { url: payload.url };
   if (payload.tag) data.tag = payload.tag;
   if (payload.orderId) data.orderId = payload.orderId;
+  // APNs rejects ids longer than 64 bytes.
+  const collapseId = payload.tag && Buffer.byteLength(payload.tag) <= 64 ? payload.tag : null;
 
   return {
     token,
@@ -210,7 +215,12 @@ function buildFcmMessage(token: string, payload: PushPayload) {
       },
     },
     apns: {
-      headers: { "apns-priority": "10" },
+      headers: {
+        "apns-priority": "10",
+        // iOS shows alerts with the same id as one. A phone can hold several tokens (each reinstall
+        // makes a new one and the old ones keep working), and without this every token adds a banner.
+        ...(collapseId ? { "apns-collapse-id": collapseId } : {}),
+      },
       payload: {
         aps: {
           sound: urgent ? "new_order.wav" : "default",

@@ -248,9 +248,14 @@ export async function createOrder(orderData: {
         .in('id', menuIds);
 
       const menuMap = new Map(menuData?.map(m => [m.id, m.name]) || []);
-      const menuNames = orderData.items.map(item =>
-        `${menuMap.get(item.menu_id) || '메뉴'} x${item.quantity}`
-      ).join(', ');
+      // 주문은 잔마다 한 줄씩 저장되므로(옵션이 잔마다 다를 수 있어서), 알림 문구에서는 메뉴별로 합친다.
+      // 합치지 않으면 "아메리카노 x1, 아메리카노 x1, 아메리카노 x1"처럼 같은 메뉴가 되풀이된다.
+      const menuCounts = new Map<string, number>();
+      for (const item of orderData.items) {
+        const name = menuMap.get(item.menu_id) || '메뉴';
+        menuCounts.set(name, (menuCounts.get(name) ?? 0) + item.quantity);
+      }
+      const menuNames = Array.from(menuCounts, ([name, quantity]) => `${name} x${quantity}`).join(', ');
 
       const orderNumber = getOrderNumberLabel(order);
       const group = orderData.church_group ? ` · ${orderData.church_group}` : '';

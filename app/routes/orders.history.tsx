@@ -3,7 +3,7 @@ import { json } from "@remix-run/node";
 import { useLoaderData, useOutletContext, useNavigate, useNavigation, useSearchParams } from "@remix-run/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "~/lib/supabase";
-import { useNotifications } from "~/contexts/NotificationContext";
+import { markOwnOrderAction, useNotifications } from "~/contexts/NotificationContext";
 import OrderStatusProgress from "~/components/orders/OrderStatusProgress";
 import OrderItemBadges from "~/components/orders/OrderItemBadges";
 import OrderHistoryList, {
@@ -347,6 +347,10 @@ export default function OrdersHistoryPage() {
   const requestAdminOrderUpdate = useCallback(async (payload: Record<string, unknown>) => {
     const token = await getAccessToken();
     if (!token) throw new Error('로그인 세션을 확인하지 못했습니다.');
+    // 내가 바꾼 상태는 호출한 쪽의 토스트로 알린다. 같은 일로 오는 알림은 이 화면에 다시 띄우지 않는다.
+    if (payload.intent === 'updateStatus' && typeof payload.orderId === 'string') {
+      markOwnOrderAction(payload.orderId);
+    }
     const res = await fetch('/api/admin-orders', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -372,6 +376,7 @@ export default function OrdersHistoryPage() {
     try {
       const token = await getAccessToken();
       if (!token) throw new Error('로그인 세션을 확인하지 못했습니다.');
+      markOwnOrderAction(orderId);
       const res = await fetch('/api/cancel-order', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

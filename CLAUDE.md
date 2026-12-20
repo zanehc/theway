@@ -171,7 +171,14 @@ Required environment variables:
 - Separate from 더웨이AI. The model has one tool, `propose_order`, which only builds an order card (a draft). Nothing is ordered until the customer presses 주문하기 (`intent: "confirm"`), where the server rebuilds the draft from the current menu, rejects it if the price changed, and creates the order. Keep it that way: no tool that places, changes or cancels orders, and no access to other users' data.
 - New orders from both the order screen and AI 주문 go through `placeOrder()` (`app/lib/orderPlacement.server.ts`): server-side pricing, coupon check, per-cup rows. Per-cup option ↔ `order_items.notes` rules live in `app/lib/orderOptions.ts`.
 - Creating an order notifies staff and the customer's 목장 by push, so do not place test orders against production while the cafe is open.
-- The per-user request limit in `aiOrder.server.ts` is in-memory (per server instance); the real cost ceiling is the spend limit set on the keys in the Anthropic console.
+- Each person gets `DAILY_CHAT_LIMIT` (5) chats a day, counted per Korean date in the `ai_order_usage` table through the `use_ai_order_chat` SQL function (`takeAiOrderChat()` in `aiOrder.server.ts`). 주문하기 is not counted and a chat that got no answer is given back. The in-memory count is only a fallback for when the table cannot be reached; the real cost ceiling is the spend limit set on the keys in the Anthropic console.
+
+**Notifications (one alert per event on each device):**
+- Three channels carry the same event: the `notifications` row (realtime → in-app toast, `app/contexts/NotificationContext.tsx`), web push (`push_subscriptions`, `public/sw.js`) and app push (`device_tokens`, FCM). All sending goes through `sendPush()` in `app/lib/push.ts`.
+- A screen that already reports its own action must not get a second toast for it: `order_confirmation` shows no toast, and admin screens call `markOwnOrderAction(orderId)` before changing a status.
+- A browser subscription belongs to the account signed in on it now, and a phone's browser subscription is dropped when the same person has the app on that platform (`api.push-subscribe.tsx`, `api.device-token.tsx`; `push_subscriptions.platform`).
+- Every push carries a `tag`; on iOS it is also sent as `apns-collapse-id`, because a reinstalled app leaves old tokens that still deliver to the same phone.
+- Order messages name each menu once with its total ("아메리카노 x3"); orders are stored one row per cup.
 
 **Database Access Patterns:**
 - All queries go through `app/lib/database.ts` functions

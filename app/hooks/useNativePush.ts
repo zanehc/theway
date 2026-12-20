@@ -14,7 +14,7 @@ export const DEVICE_TOKEN_STORAGE_KEY = "theway-device-token";
 
 /**
  * Android notification channels. The ids and the sound name must match what the server sends
- * (app/lib/push.server.ts) and the file in android/app/src/main/res/raw/new_order.wav.
+ * (app/lib/push.ts) and the file in android/app/src/main/res/raw/new_order.wav.
  * A channel's sound cannot change after it is created on a device; use a new id instead.
  */
 const ANDROID_CHANNELS = [
@@ -31,10 +31,17 @@ const ANDROID_CHANNELS = [
 async function registerToken(token: string) {
   const accessToken = await getAccessToken();
   if (!accessToken) return;
+  // When this install's token changes, the server drops the old one so alerts do not arrive twice.
+  let previousToken: string | null = null;
+  try { previousToken = localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY); } catch { /* storage unavailable */ }
   const res = await fetch("/api/device-token", {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ token, platform: nativePlatform() }),
+    body: JSON.stringify({
+      token,
+      platform: nativePlatform(),
+      ...(previousToken && previousToken !== token ? { previousToken } : {}),
+    }),
   });
   if (res.ok) {
     try { localStorage.setItem(DEVICE_TOKEN_STORAGE_KEY, token); } catch { /* storage unavailable */ }

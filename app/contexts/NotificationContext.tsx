@@ -51,6 +51,23 @@ interface NotificationContextType {
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 let sharedAudioContext: AudioContext | null = null;
 
+// 이 기기에서 방금 직접 상태를 바꾸거나 취소한 주문. 화면이 결과를 바로 알려 주므로,
+// 잠시 뒤 서버에서 같은 일로 도착하는 알림은 토스트로 한 번 더 띄우지 않는다.
+const OWN_ACTION_QUIET_MS = 15_000;
+const ownOrderActions = new Map<string, number>();
+
+export function markOwnOrderAction(orderId: string | null | undefined) {
+  if (orderId) ownOrderActions.set(orderId, Date.now());
+}
+
+function isOwnRecentOrderAction(orderId: string | null) {
+  const now = Date.now();
+  ownOrderActions.forEach((time, id) => {
+    if (now - time > OWN_ACTION_QUIET_MS) ownOrderActions.delete(id);
+  });
+  return Boolean(orderId && ownOrderActions.has(orderId));
+}
+
 interface NotificationProviderProps {
   children: ReactNode;
   userId?: string;
@@ -213,9 +230,10 @@ export function NotificationProvider({ children, userId, userRole }: Notificatio
       try {
         // iOS에서 speechSynthesis 초기화
         if (window.speechSynthesis.getVoices().length === 0) {
+          // once: 음성 목록이 바뀔 때마다 지난 알림을 다시 읽지 않게
           window.speechSynthesis.addEventListener('voiceschanged', () => {
             speakText(message);
-          });
+          }, { once: true });
         } else {
           speakText(message);
         }
@@ -321,7 +339,19 @@ export function NotificationProvider({ children, userId, userRole }: Notificatio
             return;
           }
 
-          // 그 외(order_status, order_confirmation, order_cancelled, group_order 등)는
+          // 주문 접수 확인: 주문한 화면이 이미 "주문이 접수되었습니다"를 띄운다. 같은 말을 한 번 더
+          // 띄우지 않고, 위의 이벤트로 주문 목록만 새로 고친다.
+          if (notification.type === 'order_confirmation') return;
+
+          // 이 기기에서 방금 직접 처리한 주문의 상태 변경·취소도 화면이 이미 알려 줬다.
+          if (
+            (notification.type === 'order_status' || notification.type === 'order_cancelled') &&
+            isOwnRecentOrderAction(notification.order_id)
+          ) {
+            return;
+          }
+
+          // 그 외(order_status, order_cancelled, group_order 등)는
           // 알림 수신자(고객·목원·관리자) 본인에게 인앱 토스트로 표시한다.
           addToast(notification.message, getToastTypeForNotification(notification.type), ORDER_ANNOUNCEMENT);
         }
