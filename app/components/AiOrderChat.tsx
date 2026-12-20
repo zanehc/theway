@@ -78,12 +78,15 @@ export default function AiOrderChat({ user }: { user: { id: string } | null }) {
   const [isSending, setIsSending] = useState(false);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [couponId, setCouponId] = useState("");
+  // 오늘 남은 대화 횟수(하루 한도는 서버가 정한다). null: 아직 모름.
+  const [quota, setQuota] = useState<{ remaining: number; limit: number } | null>(null);
   const [fabLift, setFabLift] = useState(0);
 
   const listRef = useRef<HTMLDivElement>(null);
   const orderLockRef = useRef(false);
   const isOrdering = Object.values(draftStatus).some((status) => status.state === "ordering");
   const isBusy = isSending || isOrdering;
+  const noChatsLeft = quota !== null && quota.remaining <= 0;
   const close = () => setIsOpen(false);
   const dialogProps = useDialog(isOpen, isBusy ? undefined : close);
 
@@ -129,9 +132,34 @@ export default function AiOrderChat({ user }: { user: { id: string } | null }) {
     }
   };
 
-  // 쓸 수 있는 쿠폰은 채팅을 열 때마다 새로 확인한다(그사이 발급·사용됐을 수 있다).
+  const readQuota = (data: unknown) => {
+    const body = data as { remaining?: unknown; limit?: unknown } | null;
+    if (typeof body?.remaining === "number" && typeof body?.limit === "number") {
+      setQuota({ remaining: body.remaining, limit: body.limit });
+    }
+  };
+
+  const loadQuota = async () => {
+    const token = await getAccessToken();
+    if (!token) return;
+    try {
+      const response = await fetch("/api/ai-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ intent: "quota" }),
+      });
+      if (response.ok) readQuota(await response.json().catch(() => null));
+    } catch {
+      // 횟수를 못 읽어도 대화는 할 수 있다. 한도는 서버가 지킨다.
+    }
+  };
+
+  // 쓸 수 있는 쿠폰과 오늘 남은 대화 횟수는 채팅을 열 때마다 새로 확인한다(그사이 바뀌었을 수 있다).
   useEffect(() => {
-    if (isOpen && userId) loadCoupons();
+    if (isOpen && userId) {
+      loadCoupons();
+      loadQuota();
+    }
   }, [isOpen, userId]);
 
   if (HIDDEN_PATHS.some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))) {
@@ -167,7 +195,7 @@ export default function AiOrderChat({ user }: { user: { id: string } | null }) {
 
   const send = async (text: string) => {
     const message = text.trim().slice(0, MAX_INPUT_LENGTH);
-    if (!message || isBusy) return;
+    if (!message || isBusy || noChatsLeft) return;
 
     const history = historyForServer();
     setTurns((prev) => [...prev, { id: newId(), role: "user", text: message }]);
@@ -176,6 +204,7 @@ export default function AiOrderChat({ user }: { user: { id: string } | null }) {
 
     try {
       const { ok, status, data } = await post({ intent: "chat", message, history });
+      readQuota(data);
       if (!ok) {
         throw new Error(
           data?.error ||
@@ -460,6 +489,7 @@ export default function AiOrderChat({ user }: { user: { id: string } | null }) {
                         <p className="mt-1 text-sm leading-relaxed text-body">
                           드시고 싶은 메뉴와 수량을 편하게 적어 주세요. 주문서를 만들어 보여 드리고,{" "}
                           <span className="font-bold text-ink">주문하기</span>를 눌러야 실제로 주문됩니다.
+                          {quota ? ` 대화는 하루 ${quota.limit}번까지 할 수 있어요.` : ""}
                         </p>
                         <div className="mt-3 flex flex-col gap-2">
                           {EXAMPLES.map((example) => (
@@ -513,6 +543,13 @@ export default function AiOrderChat({ user }: { user: { id: string } | null }) {
                     }}
                     className="border-t border-hairline bg-canvas px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3"
                   >
+                    {quota && (
+                      <p className={`mb-2 px-1 text-xs ${noChatsLeft ? "font-bold text-ink" : "text-mute"}`} role="status">
+                        {noChatsLeft
+                          ? `오늘 대화 ${quota.limit}회를 모두 사용했어요. 위 주문서는 그대로 주문할 수 있고, 새 주문은 새 주문 화면에서 해 주세요.`
+                          : `오늘 남은 대화 ${quota.remaining}회 (하루 ${quota.limit}회)`}
+                      </p>
+                    )}
                     <div className="flex items-end gap-2">
                       <textarea
                         value={input}
@@ -529,11 +566,12 @@ export default function AiOrderChat({ user }: { user: { id: string } | null }) {
                         maxLength={MAX_INPUT_LENGTH}
                         placeholder="예: 아아 2잔, 유자차 1잔"
                         aria-label="AI 주문에 보낼 내용"
-                        className="max-h-32 min-h-11 flex-1 resize-none rounded-xl border border-hairline bg-field px-3 py-2.5 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+                        disabled={noChatsLeft}
+                        className="max-h-32 min-h-11 flex-1 resize-none rounded-xl border border-hairline bg-field px-3 py-2.5 text-base text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer disabled:bg-secondary-bg disabled:text-ash"
                       />
                       <button
                         type="submit"
-                        disabled={isBusy || !input.trim()}
+                        disabled={isBusy || noChatsLeft || !input.trim()}
                         className="h-11 shrink-0 rounded-xl bg-primary px-4 text-sm font-black text-white hover:bg-primary-pressed disabled:bg-secondary-bg disabled:text-ash"
                       >
                         보내기

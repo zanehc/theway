@@ -81,38 +81,92 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const won = (amount: number) => `₩${amount.toLocaleString("ko-KR")}`;
 
-// ───────────────────────── 요청 횟수 제한 ─────────────────────────
+// ───────────────────────── 하루 대화 횟수 ─────────────────────────
 
-// 유료 API 를 쓰는 고객용 채팅이라 한 사람이 짧은 시간에 너무 많이 부르지 못하게 한다.
-// 서버 인스턴스 메모리에만 두는 가벼운 장치다(인스턴스가 여러 개면 그만큼 느슨해진다).
-// 전체 비용의 최종 상한은 Anthropic 콘솔의 사용 한도가 맡는다.
-const RATE_WINDOWS = [
-  { ms: 5 * 60_000, max: 20, message: "요청이 많아 잠시 쉬어 갑니다. 조금 뒤에 다시 말씀해 주세요." },
-  { ms: 24 * 60 * 60_000, max: 150, message: "오늘은 AI 주문을 많이 사용하셨어요. 새 주문 화면에서 주문해 주세요." },
-];
-const recentCalls = new Map<string, number[]>();
+/** 한 사람이 하루에 AI 주문과 나눌 수 있는 대화(보낸 메시지) 수. [주문하기]는 세지 않는다. */
+export const DAILY_CHAT_LIMIT = 5;
 
-export function checkAiOrderRate(userId: string): { ok: true } | { ok: false; error: string } {
-  const now = Date.now();
-  const longest = Math.max(...RATE_WINDOWS.map((window) => window.ms));
-  const calls = (recentCalls.get(userId) ?? []).filter((time) => now - time < longest);
+const LIMIT_MESSAGE = `오늘 AI 주문 대화 ${DAILY_CHAT_LIMIT}회를 모두 사용했어요. 내일 다시 이용하거나 새 주문 화면에서 주문해 주세요.`;
 
-  for (const window of RATE_WINDOWS) {
-    if (calls.filter((time) => now - time < window.ms).length >= window.max) {
-      recentCalls.set(userId, calls);
-      return { ok: false, error: window.message };
+/** 한국 날짜. 횟수는 한국 시간 자정에 새로 시작한다. */
+function koreaDay(now = new Date()): string {
+  return new Date(now.getTime() + 9 * 60 * 60_000).toISOString().slice(0, 10);
+}
+
+// 횟수는 DB(ai_order_usage)에 둔다. 서버 인스턴스가 여러 개이고 수시로 새로 뜨기 때문에
+// 메모리에만 두면 인스턴스마다 5회씩 쓸 수 있다. 아래 Map 은 DB 를 쓸 수 없을 때만 쓰는 대비책이다.
+const memoryUsage = new Map<string, { day: string; count: number }>();
+
+function memoryCount(userId: string, day: string): number {
+  const entry = memoryUsage.get(userId);
+  return entry && entry.day === day ? entry.count : 0;
+}
+
+export type AiOrderQuota =
+  | { ok: true; remaining: number; refund: () => Promise<void> }
+  | { ok: false; error: string };
+
+/** 오늘 남은 대화 횟수(쓰지 않고 읽기만). */
+export async function readAiOrderRemaining(db: SupabaseClient, userId: string): Promise<number> {
+  const day = koreaDay();
+  const { data, error } = await db
+    .from("ai_order_usage")
+    .select("count")
+    .eq("user_id", userId)
+    .eq("day", day)
+    .maybeSingle();
+  const used = error ? memoryCount(userId, day) : Number(data?.count ?? 0);
+  return Math.max(0, DAILY_CHAT_LIMIT - used);
+}
+
+/**
+ * 대화 한 번을 쓴다. 한도를 넘으면 ok: false.
+ * AI 가 답하지 못하고 끝난 경우에는 호출한 쪽이 refund() 로 돌려준다.
+ */
+export async function takeAiOrderChat(db: SupabaseClient, userId: string): Promise<AiOrderQuota> {
+  const day = koreaDay();
+  // 확인과 증가를 한 문장으로 처리하는 DB 함수: 동시에 여러 번 보내도 한도를 넘지 못한다.
+  const { data, error } = await db.rpc("use_ai_order_chat", {
+    p_user_id: userId,
+    p_day: day,
+    p_limit: DAILY_CHAT_LIMIT,
+  });
+
+  if (error) {
+    console.error("[ai-order] usage counter unavailable, using memory:", error.message);
+    const used = memoryCount(userId, day);
+    if (used >= DAILY_CHAT_LIMIT) return { ok: false, error: LIMIT_MESSAGE };
+    memoryUsage.set(userId, { day, count: used + 1 });
+    if (memoryUsage.size > 5000) {
+      for (const [key, entry] of memoryUsage) if (entry.day !== day) memoryUsage.delete(key);
     }
+    return {
+      ok: true,
+      remaining: DAILY_CHAT_LIMIT - used - 1,
+      refund: async () => {
+        const count = memoryCount(userId, day);
+        if (count > 0) memoryUsage.set(userId, { day, count: count - 1 });
+      },
+    };
   }
 
-  calls.push(now);
-  recentCalls.set(userId, calls);
-  // 오래 쌓이지 않게 가끔 비운다.
-  if (recentCalls.size > 5000) {
-    for (const [key, times] of recentCalls) {
-      if (times.every((time) => now - time >= longest)) recentCalls.delete(key);
-    }
-  }
-  return { ok: true };
+  // 함수는 쓴 뒤의 횟수를 돌려주고, 한도에 닿아 있으면 null 을 돌려준다.
+  if (typeof data !== "number") return { ok: false, error: LIMIT_MESSAGE };
+  const used = data;
+  return {
+    ok: true,
+    remaining: Math.max(0, DAILY_CHAT_LIMIT - used),
+    refund: async () => {
+      // 그사이 다른 대화가 쓰이지 않았을 때만 하나 돌려준다.
+      const { error: refundError } = await db
+        .from("ai_order_usage")
+        .update({ count: used - 1 })
+        .eq("user_id", userId)
+        .eq("day", day)
+        .eq("count", used);
+      if (refundError) console.error("[ai-order] usage refund failed:", refundError.message);
+    },
+  };
 }
 
 // ───────────────────────── 데이터 읽기 ─────────────────────────

@@ -2,11 +2,13 @@ import type { ActionFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
 import { requireUser } from "~/lib/auth.server";
 import {
+  DAILY_CHAT_LIMIT,
   MAX_MESSAGE_LENGTH,
-  checkAiOrderRate,
   confirmAiOrder,
   parseOrderHistory,
+  readAiOrderRemaining,
   runAiOrderChat,
+  takeAiOrderChat,
 } from "~/lib/aiOrder.server";
 
 // AI 주문: 로그인한 주문자 전용.
@@ -51,6 +53,12 @@ export async function action({ request }: ActionFunctionArgs) {
     );
   }
 
+  // 채팅을 열 때 오늘 남은 대화 횟수를 보여 주기 위한 조회(횟수를 쓰지 않는다).
+  if (body.intent === "quota") {
+    const remaining = await readAiOrderRemaining(auth.db, auth.user.id);
+    return json({ remaining, limit: DAILY_CHAT_LIMIT }, noStore);
+  }
+
   const message = typeof body.message === "string" ? body.message.trim() : "";
   if (!message) {
     return json({ error: "주문하실 내용을 입력해 주세요." }, { status: 400 });
@@ -59,9 +67,10 @@ export async function action({ request }: ActionFunctionArgs) {
     return json({ error: `메시지가 너무 깁니다. ${MAX_MESSAGE_LENGTH}자 이내로 적어 주세요.` }, { status: 400 });
   }
 
-  const rate = checkAiOrderRate(auth.user.id);
-  if (!rate.ok) {
-    return json({ error: rate.error }, { status: 429 });
+  // 한 사람당 하루 DAILY_CHAT_LIMIT 회. [주문하기](confirm)는 AI 를 부르지 않으므로 세지 않는다.
+  const quota = await takeAiOrderChat(auth.db, auth.user.id);
+  if (!quota.ok) {
+    return json({ error: quota.error, remaining: 0, limit: DAILY_CHAT_LIMIT }, { status: 429, ...noStore });
   }
 
   const result = await runAiOrderChat(auth.db, auth.user.id, {
@@ -69,7 +78,15 @@ export async function action({ request }: ActionFunctionArgs) {
     message,
   });
   if (!result.ok) {
-    return json({ error: result.error }, { status: result.status });
+    // 답을 받지 못한 대화는 횟수에서 빼 준다.
+    await quota.refund();
+    return json(
+      { error: result.error, remaining: quota.remaining + 1, limit: DAILY_CHAT_LIMIT },
+      { status: result.status, ...noStore },
+    );
   }
-  return json({ reply: result.reply, draft: result.draft }, noStore);
+  return json(
+    { reply: result.reply, draft: result.draft, remaining: quota.remaining, limit: DAILY_CHAT_LIMIT },
+    noStore,
+  );
 }
