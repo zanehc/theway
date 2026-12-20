@@ -1,4 +1,4 @@
--- AI 주문: 한 사람이 하루에 쓴 대화 횟수 (app/lib/aiOrder.server.ts, 하루 5회 제한).
+-- AI 주문: 한 사람이 하루에 쓴 대화 횟수 (app/lib/aiOrder.server.ts 의 DAILY_CHAT_LIMIT).
 -- 서버 인스턴스가 여러 개라 메모리로는 셀 수 없어 DB 에 둔다. day 는 한국 날짜.
 
 BEGIN;
