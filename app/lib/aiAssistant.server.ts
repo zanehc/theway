@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { AI_MODEL, AiKeyMissingError, createAiMessage } from "~/lib/aiClient.server";
 import { DEFAULT_NEWS, type ChurchNews } from "~/lib/churchNews";
 
 /**
@@ -7,13 +8,14 @@ import { DEFAULT_NEWS, type ChurchNews } from "~/lib/churchNews";
  *
  * 설계 원칙
  * - 모델은 Claude Sonnet 5.5 하나로 고정한다(다른 모델로 넘기는 fallback 도 쓰지 않는다).
+ *   모델과 API 키 선택은 aiClient.server.ts 가 맡는다(키만 CLAUDE321 → CLAUDE123 순으로 넘어간다).
  * - AI 가 쓸 수 있는 도구는 "카페 메뉴"와 "교회소식" 데이터뿐이다. 화면·기능을 바꾸는 도구는
  *   아예 없으므로, 그런 요청은 프롬프트와 무관하게 수행될 수 없다.
  * - AI 는 변경을 직접 저장하지 않고 "제안"만 만든다. 관리자가 화면에서 [적용]을 눌러야
  *   applyAiActions 가 실제로 DB 를 바꾼다. (주보 오독, 첨부 문서에 섞인 지시문 대비)
  */
 
-export const AI_MODEL = "claude-sonnet-5-5";
+export { AI_MODEL };
 
 const MAX_TOOL_ROUNDS = 8;
 const MAX_HISTORY_TURNS = 20;
@@ -473,10 +475,6 @@ export const MAX_ATTACHMENTS = 4;
 /** Vercel 요청 본문 한도(4.5MB) 안에 들어오도록 원본 기준 약 3MB 로 제한한다. */
 export const MAX_ATTACHMENT_BASE64_CHARS = 4_000_000;
 
-export function getAiApiKey(): string | null {
-  return process.env.CLAUDE123 || process.env.ANTHROPIC_API_KEY || null;
-}
-
 export function parseAttachments(input: unknown): Validation<AiAttachment[]> {
   if (input === undefined || input === null) return { ok: true, value: [] };
   if (!Array.isArray(input)) return { ok: false, error: "첨부 파일 형식이 올바르지 않습니다." };
@@ -519,12 +517,6 @@ export async function runAiChat(
   db: SupabaseClient,
   input: { history: AiHistoryTurn[]; message: string; attachments: AiAttachment[] },
 ): Promise<AiChatResult> {
-  const apiKey = getAiApiKey();
-  if (!apiKey) {
-    return { ok: false, status: 503, error: "AI 키가 서버에 설정되어 있지 않습니다. 관리자에게 문의해 주세요." };
-  }
-
-  const client = new Anthropic({ apiKey });
   const messages = buildMessages(input.history, input.message.slice(0, MAX_TEXT_LENGTH), input.attachments);
   const system = buildSystemPrompt();
   const proposals: AiProposal[] = [];
@@ -574,7 +566,7 @@ export async function runAiChat(
 
   try {
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
-      const response = await client.messages.create({
+      const response = await createAiMessage({
         model: AI_MODEL,
         max_tokens: 16000,
         // 여러 단계 도구 사용에 권장되는 수준. 주보 한 장을 읽고 정리하는 데 충분하다.
@@ -622,6 +614,9 @@ export async function runAiChat(
       proposals,
     };
   } catch (error) {
+    if (error instanceof AiKeyMissingError) {
+      return { ok: false, status: 503, error: "AI 키가 서버에 설정되어 있지 않습니다. 관리자에게 문의해 주세요." };
+    }
     if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
       console.error("[theway-ai] auth error:", error.status);
       return { ok: false, status: 503, error: "AI 키가 올바르지 않습니다. 서버 설정을 확인해 주세요." };

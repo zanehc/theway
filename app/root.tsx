@@ -11,6 +11,7 @@ import {
 import { useState, useEffect } from "react";
 import tailwindHref from "./tailwind.css?url";
 import BottomNavigation from "./components/BottomNavigation";
+import AiOrderChat from "./components/AiOrderChat";
 import { NotificationProvider } from "./contexts/NotificationContext";
 import { GlobalToast } from "./components/GlobalToast";
 import { supabase } from "./lib/supabase";
@@ -266,6 +267,8 @@ export default function App() {
             </div>
             <div id="modal-root" />
             {isClient && <BottomNavigation user={user} />}
+            {/* 모든 탭 우측 하단의 AI 주문 버튼. 세션 확인 전에는 로그인 안내가 잘못 뜨지 않게 기다린다. */}
+            {isClient && authChecked && <AiOrderChat user={user} />}
           </div>
           {isClient && <GlobalToast />}
           {isClient && <NativeBridge />}

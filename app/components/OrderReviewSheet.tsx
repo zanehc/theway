@@ -1,13 +1,12 @@
 import type { Menu, Coupon } from "~/types";
 import type { ReactNode } from "react";
 import { useDialog } from "~/hooks/useDialog";
+import type { ItemOptions } from "~/lib/orderOptions";
 
-export type ItemOptions = {
-  strength?: "light";
-  water?: "more" | "less";
-  ice?: "more" | "less";
-  temperature?: "hot" | "ice";
-};
+export type { ItemOptions };
+
+/** 주문 확인 화면에 보여 주는 입금 계좌 (AI 주문 카드도 같은 값을 쓴다). */
+export const PAYMENT_ACCOUNT = { account: "카카오뱅크 3333-29-6621229", owner: "Cafe 이음 (편도영)" };
 
 export type ReviewCartItem = {
   menu: Menu;
@@ -213,8 +212,8 @@ export default function OrderReviewSheet({
 
             <div className="mt-3 rounded-2xl border border-primary/20 bg-canvas px-4 py-3">
               <div className="text-xs font-black text-link">입금 계좌</div>
-              <div className="mt-1 text-sm font-black text-ink">카카오뱅크 3333-29-6621229</div>
-              <div className="mt-0.5 text-xs font-bold text-mute">예금주: Cafe 이음 (편도영)</div>
+              <div className="mt-1 text-sm font-black text-ink">{PAYMENT_ACCOUNT.account}</div>
+              <div className="mt-0.5 text-xs font-bold text-mute">예금주: {PAYMENT_ACCOUNT.owner}</div>
             </div>
           </div>
 

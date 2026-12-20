@@ -2,112 +2,21 @@ import type { LoaderFunctionArgs, ActionFunctionArgs } from "@remix-run/node";
 import { json } from "@remix-run/node";
 import { useLoaderData, useFetcher, useNavigate, useOutletContext, useNavigation } from "@remix-run/react";
 import { useState, useEffect, useRef } from "react";
-import { getMenus, createOrder, OrderCreationError, getCouponById, redeemCoupon } from "~/lib/database";
+import { getMenus } from "~/lib/database";
 
 import type { Menu, Coupon } from "~/types";
 import { createServerSupabaseClient, supabase } from "~/lib/supabase";
 import { MenuListSkeleton } from "~/components/LoadingSkeleton";
 import { getAccessToken } from "~/lib/authClient";
 import { useNotifications } from "~/contexts/NotificationContext";
-import OrderReviewSheet, { type ItemOptions, type ReviewCartItem } from "~/components/OrderReviewSheet";
-import { priceOrderItems, couponDiscount, OrderPricingError } from "~/lib/orderPricing.server";
+import OrderReviewSheet, { type ReviewCartItem } from "~/components/OrderReviewSheet";
+import { priceOrderItems, OrderPricingError } from "~/lib/orderPricing.server";
+import { placeOrder } from "~/lib/orderPlacement.server";
+import { buildItemNotes, parseItemNotes, type ItemOptions } from "~/lib/orderOptions";
 
 // 메뉴 데이터 캐시 (메뉴는 자주 변경되지 않으므로 더 긴 캐시 시간)
 const menuCache = { data: null as any, timestamp: 0 };
 const MENU_CACHE_DURATION = 300000; // 5분
-
-function getSupabaseErrorDetail(error: unknown) {
-  if (error && typeof error === 'object') {
-    const code = 'code' in error ? (error as { code?: string }).code : null;
-    const message = 'message' in error ? (error as { message?: string }).message : null;
-    return [code, message].filter(Boolean).join(': ');
-  }
-
-  return String(error);
-}
-
-async function ensureOrderUserProfile(
-  client: ReturnType<typeof createServerSupabaseClient>,
-  payload: { userId: string; email: string; name: string; churchGroup: string }
-) {
-  const { data: existingProfile, error: selectError } = await client
-    .from('users')
-    .select('id, name, church_group')
-    .eq('id', payload.userId)
-    .maybeSingle();
-
-  if (selectError) {
-    throw new Error(`users_select - ${getSupabaseErrorDetail(selectError)}`);
-  }
-
-  if (existingProfile) {
-    const needsProfileUpdate =
-      existingProfile.name !== payload.name ||
-      existingProfile.church_group !== payload.churchGroup;
-
-    if (needsProfileUpdate) {
-      const { error: updateError } = await client
-        .from('users')
-        .update({
-          name: payload.name,
-          church_group: payload.churchGroup,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', payload.userId);
-
-      if (updateError) {
-        throw new Error(`users_update - ${getSupabaseErrorDetail(updateError)}`);
-      }
-    }
-
-    return;
-  }
-
-  // User doesn't exist by ID — insert a new row
-  const { error: insertError } = await client
-    .from('users')
-    .insert({
-      id: payload.userId,
-      email: payload.email || null,
-      name: payload.name,
-      church_group: payload.churchGroup,
-      role: 'customer',
-      updated_at: new Date().toISOString(),
-    });
-
-  if (!insertError) return;
-
-  if (insertError.code !== '23505') {
-    throw new Error(`users_insert - ${getSupabaseErrorDetail(insertError)}`);
-  }
-
-  // 23505: unique constraint — could be email conflict when the same person uses multiple
-  // OAuth providers (e.g. Google + Kakao). Verify if our UUID actually has a row now.
-  const { data: verifyProfile } = await client
-    .from('users')
-    .select('id')
-    .eq('id', payload.userId)
-    .maybeSingle();
-
-  if (verifyProfile) return;
-
-  // Email unique constraint conflict: this UUID has no row yet.
-  // Insert with a placeholder email unique to this UUID so the FK constraint is satisfied.
-  const { error: retryError } = await client
-    .from('users')
-    .insert({
-      id: payload.userId,
-      email: `${payload.userId}@oauth-multi-provider.internal`,
-      name: payload.name,
-      church_group: payload.churchGroup,
-      role: 'customer',
-      updated_at: new Date().toISOString(),
-    });
-
-  if (retryError && retryError.code !== '23505') {
-    throw new Error(`users_insert - ${getSupabaseErrorDetail(retryError)}`);
-  }
-}
 
 async function getAuthenticatedUser(accessToken: string) {
   const serverSupabase = createServerSupabaseClient();
@@ -248,124 +157,35 @@ export async function action({ request }: ActionFunctionArgs) {
   }
 
   if (intent === 'createOrder') {
+    let items: unknown;
     try {
-      const submittedCustomerName = formData.get('customerName') as string;
-      const submittedChurchGroup = formData.get('churchGroup') as string;
-      const paymentMethod = formData.get('paymentMethod') as 'cash' | 'transfer';
-      const notes = formData.get('notes') as string;
-      const items = JSON.parse(formData.get('items') as string);
-      const accessToken = formData.get('accessToken') as string;
-      const couponId = (formData.get('couponId') as string)?.trim() || '';
-
-      if (!items || items.length === 0) {
-        return json({ error: '고객명과 주문 항목을 입력해주세요.' }, { status: 400 });
-      }
-
-      const serverSupabase = createServerSupabaseClient();
-      const { data: authData, error: authError } = accessToken
-        ? await serverSupabase.auth.getUser(accessToken)
-        : { data: { user: null }, error: null };
-      const finalUserId = authData.user?.id;
-
-      if (authError || !finalUserId) {
-        return json({ error: '로그인 정보가 확인되지 않아 주문을 생성할 수 없습니다. 다시 로그인 해주세요.' }, { status: 400 });
-      }
-
-      // 금액은 서버가 메뉴 가격으로 계산한다 (화면이 보낸 가격은 쓰지 않음).
-      const priced = await priceOrderItems(items, serverSupabase);
-      const subtotal = priced.subtotal;
-
-      const { data: profile } = await serverSupabase
-        .from('users')
-        .select('name, church_group')
-        .eq('id', finalUserId)
-        .maybeSingle();
-
-      const customerName = typeof profile?.name === 'string' && profile.name.trim()
-        ? profile.name.trim()
-        : submittedCustomerName?.trim();
-      const churchGroup = typeof profile?.church_group === 'string' && profile.church_group.trim()
-        ? profile.church_group.trim()
-        : submittedChurchGroup?.trim();
-
-      if (!customerName || !churchGroup) {
-        return json({ error: '이름과 소속 목장을 먼저 입력해주세요.' }, { status: 400 });
-      }
-
-      // 쿠폰 검증 및 할인 적용
-      let discountAmount = 0;
-      let appliedCouponId: string | undefined;
-      if (couponId) {
-        const coupon = await getCouponById(couponId, serverSupabase);
-        const matchesUser = coupon?.target_type === 'user' && coupon.target_user_id === finalUserId;
-        const matchesGroup =
-          coupon?.target_type === 'group' && coupon.target_church_group === churchGroup;
-
-        if (!coupon || !coupon.is_active || (!matchesUser && !matchesGroup)) {
-          return json({ error: '사용할 수 없는 쿠폰입니다. 다시 확인해주세요.' }, { status: 400 });
-        }
-
-        discountAmount = couponDiscount(subtotal, coupon.discount_percent);
-        appliedCouponId = coupon.id;
-      }
-
-      const finalAmount = subtotal - discountAmount;
-
-      console.log('🔍 Creating order with user info:', {
-        finalUserId,
-        customerName,
-        userExists: !!finalUserId,
-        couponApplied: Boolean(appliedCouponId),
-        discountAmount,
-      });
-
-      // Use service role client for profile ensure so RLS doesn't block
-      // multi-OAuth users (e.g. same person using both Google and Kakao).
-      await ensureOrderUserProfile(serverSupabase, {
-        userId: finalUserId,
-        email: authData.user?.email || '',
-        name: customerName,
-        churchGroup,
-      });
-
-      const result = await createOrder(
-        {
-          user_id: finalUserId || undefined,
-          customer_name: customerName,
-          church_group: churchGroup || undefined,
-          payment_method: paymentMethod,
-          notes: notes || undefined,
-          total_amount: finalAmount,
-          coupon_id: appliedCouponId,
-          discount_amount: discountAmount,
-          items: priced.items,
-        },
-        // 일반 사용자는 orders/order_items 에 직접 쓰지 못한다(RLS). 검증·계산을 마친 서버가 service role 로 넣는다.
-        serverSupabase
-      );
-
-      // 1회용 쿠폰 소진 (주문 생성 후)
-      if (appliedCouponId) {
-        const redeemed = await redeemCoupon(appliedCouponId, finalUserId, result.id, serverSupabase);
-        if (!redeemed) {
-          console.warn('⚠️ Coupon already used at redemption time:', appliedCouponId);
-        }
-      }
-
-      console.log('📝 Order created successfully:', result);
-      console.log('📝 Order user_id check:', { orderUserId: result.user_id, finalUserId });
-      return json({ success: true, orderId: result.id });
-    } catch (error) {
-      if (error instanceof OrderPricingError) {
-        return json({ error: error.message }, { status: 400 });
-      }
-      console.error('Create order error:', error);
-      // DB 오류 원문은 위 서버 로그에만 남기고 화면에는 내보내지 않는다.
-      return json({
-        error: '주문 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.',
-        step: error instanceof OrderCreationError ? error.step : undefined,
-      }, { status: 400 });
+      items = JSON.parse(formData.get('items') as string);
+    } catch {
+      items = null;
     }
+    if (!Array.isArray(items) || items.length === 0) {
+      return json({ error: '고객명과 주문 항목을 입력해주세요.' }, { status: 400 });
+    }
+
+    const { serverSupabase, user, error: authError } = await getAuthenticatedUser(formData.get('accessToken') as string);
+    if (authError || !user?.id) {
+      return json({ error: '로그인 정보가 확인되지 않아 주문을 생성할 수 없습니다. 다시 로그인 해주세요.' }, { status: 400 });
+    }
+
+    // 금액 계산·쿠폰 검증·저장은 AI 주문과 같은 경로(placeOrder)를 쓴다.
+    const result = await placeOrder(serverSupabase, user, {
+      items,
+      paymentMethod: formData.get('paymentMethod') as 'cash' | 'transfer',
+      notes: (formData.get('notes') as string) || undefined,
+      couponId: (formData.get('couponId') as string) || undefined,
+      submittedName: (formData.get('customerName') as string) || undefined,
+      submittedChurchGroup: (formData.get('churchGroup') as string) || undefined,
+    });
+
+    if (!result.ok) {
+      return json({ error: result.error, step: result.step }, { status: result.status });
+    }
+    return json({ success: true, orderId: result.orderId });
   }
 
   if (intent === 'updateOrder') {
@@ -497,37 +317,8 @@ export async function action({ request }: ActionFunctionArgs) {
 
 type CartItem = ReviewCartItem;
 
-function buildItemNotes(opts?: ItemOptions, category?: string): string | undefined {
-  const parts: string[] = [];
-  // 차: 핫/아이스 구분을 항상 기록 (선택이 없으면 기본 핫)
-  if (category === 'tea') {
-    parts.push(opts?.temperature === 'ice' ? '아이스' : '핫');
-  }
-  if (!opts) return parts.length ? parts.join(', ') : undefined;
-  if (opts.strength === 'light') parts.push('연하게');
-  if (opts.water === 'more') parts.push('물 많게');
-  if (opts.water === 'less') parts.push('물 적게');
-  if (opts.ice === 'more') parts.push('얼음 많게');
-  if (opts.ice === 'less') parts.push('얼음 적게');
-  return parts.length ? parts.join(', ') : undefined;
-}
-
 function normalizeItemOptions(options: ItemOptions[] | undefined, quantity: number) {
   return Array.from({ length: quantity }, (_, index) => options?.[index] || {});
-}
-
-function parseItemNotes(notes?: string | null): ItemOptions {
-  const options: ItemOptions = {};
-  if (!notes) return options;
-  const parts = notes.split(',').map(part => part.trim());
-  if (parts.includes('연하게')) options.strength = 'light';
-  if (parts.includes('물 많게')) options.water = 'more';
-  if (parts.includes('물 적게')) options.water = 'less';
-  if (parts.includes('얼음 많게')) options.ice = 'more';
-  if (parts.includes('얼음 적게')) options.ice = 'less';
-  if (parts.includes('아이스')) options.temperature = 'ice';
-  else if (parts.includes('핫')) options.temperature = 'hot';
-  return options;
 }
 
 function groupOrderItemsForCart(items: any[], menus: Menu[]): CartItem[] {

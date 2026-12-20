@@ -72,6 +72,7 @@ This is a Korean church cafe ordering and management system (길을여는교회 
 - `/auth/callback` - OAuth callback handler (code exchange)
 - `/admin.news` - Church news management
 - `/recent` - Recent orders for logged-in users
+- `/api/ai-order` - AI 주문 chat (draft) and confirm (places the order)
 
 ### Database Schema
 
@@ -131,7 +132,7 @@ Required environment variables:
 - `SUPABASE_ANON_KEY` - Public API key (check for typos - project ref must match URL)
 - `SUPABASE_SERVICE_ROLE_KEY` - Server-side API key
 - `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` - Web push notifications (optional)
-- `CLAUDE123` - Anthropic API key for 더웨이AI (server-side only; `ANTHROPIC_API_KEY` also works)
+- `CLAUDE321` / `CLAUDE123` - Anthropic API keys for 더웨이AI and AI 주문 (server-side only). `CLAUDE321` is used first; when it hits a limit the server switches to `CLAUDE123` (`ANTHROPIC_API_KEY` is a last resort). One key alone also works. Both must be set in Vercel (Production) for the switch to work there.
 
 ### Important Development Notes
 
@@ -161,9 +162,16 @@ Required environment variables:
 
 **더웨이AI (admin-only assistant):**
 - UI: `app/components/TheWayAiChat.tsx`, opened from the admin section of 기타 (`other.tsx`). API: `app/routes/api.admin-ai.tsx`. Logic: `app/lib/aiAssistant.server.ts`.
-- Model is fixed to `claude-sonnet-5-5` (`AI_MODEL`); no fallback to other models.
+- Model is fixed to `claude-sonnet-5-5` (`AI_MODEL` in `app/lib/aiClient.server.ts`); no fallback to other models. Only the API *key* rotates: every call goes through `createAiMessage()`, which tries the keys in order and rests a key that hit its rate limit, spend cap or credit balance. Do not call `new Anthropic()` elsewhere.
 - The AI can only read menus / church news and create *proposals*; nothing is saved until the admin presses 적용 (`intent: "apply"`, re-validated server-side). Keep it that way.
 - Scope is deliberately limited to menu and church-news data. Do not add tools that change UI, navigation, users, orders or coupons.
+
+**AI 주문 (chat ordering for signed-in customers):**
+- UI: `app/components/AiOrderChat.tsx`, the round button at the bottom right of every tab (mounted in `root.tsx`; it lifts itself above the mobile order panel on `/orders/new`). API: `app/routes/api.ai-order.tsx` (`requireUser`). Logic: `app/lib/aiOrder.server.ts`.
+- Separate from 더웨이AI. The model has one tool, `propose_order`, which only builds an order card (a draft). Nothing is ordered until the customer presses 주문하기 (`intent: "confirm"`), where the server rebuilds the draft from the current menu, rejects it if the price changed, and creates the order. Keep it that way: no tool that places, changes or cancels orders, and no access to other users' data.
+- New orders from both the order screen and AI 주문 go through `placeOrder()` (`app/lib/orderPlacement.server.ts`): server-side pricing, coupon check, per-cup rows. Per-cup option ↔ `order_items.notes` rules live in `app/lib/orderOptions.ts`.
+- Creating an order notifies staff and the customer's 목장 by push, so do not place test orders against production while the cafe is open.
+- The per-user request limit in `aiOrder.server.ts` is in-memory (per server instance); the real cost ceiling is the spend limit set on the keys in the Anthropic console.
 
 **Database Access Patterns:**
 - All queries go through `app/lib/database.ts` functions
