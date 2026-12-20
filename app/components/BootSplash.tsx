@@ -26,7 +26,7 @@ function fontsReady(): Promise<void> {
 
 /**
  * Hands over from the native splash to this screen. On iOS both show the same picture at the same
- * place, so the native one is removed instantly; Android 12+ draws its own system splash (mark only),
+ * place, so the native one is removed instantly; Android 12+ places the message separately,
  * so it cross-fades instead. Older app builds hide their splash by themselves after 1.2s.
  */
 async function hideNativeSplash(onSplashRoute: boolean) {
@@ -117,9 +117,10 @@ export function BootSplash() {
       aria-label="이음카페 불러오는 중"
     >
       <div className="bs-stage">
-        <div className="bs-content">
-          <div className="bs-mark" dangerouslySetInnerHTML={{ __html: markSvg }} />
-          <p className="bs-cafe">이음카페</p>
+        <div className="bs-mark" dangerouslySetInnerHTML={{ __html: markSvg }} />
+        <p className="bs-church">길을여는교회</p>
+        <p className="bs-cafe">이음카페</p>
+        <div className="bs-message">
           <p className="bs-tag">줄은 짧게, 교제는 길게</p>
           <p className="bs-sub">
             미리 주문하고, 준비되면 알림으로
@@ -128,7 +129,6 @@ export function BootSplash() {
             </span>
           </p>
         </div>
-        <p className="bs-church">길을여는교회</p>
       </div>
     </div>
   );

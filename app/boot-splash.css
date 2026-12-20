@@ -1,0 +1,83 @@
+/* BootSplash.tsx와 네이티브 이미지 생성기에서 같은 배치와 색을 쓴다.
+   2732px 정사각형 이미지가 화면의 긴 변에 맞춰지므로 --u는 원본 이미지의 1px이다. */
+.boot-splash {
+  --bs-brand: #9f5423;
+  --bs-heading: #503627;
+  --bs-detail: #70594a;
+  background: #f8f8f8;
+  color: var(--bs-brand);
+  font-family: 'Paperlogy', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+}
+[data-theme="dark"] .boot-splash {
+  --bs-brand: #c48a54;
+  --bs-heading: #f1deca;
+  --bs-detail: #d4bfad;
+  background: #181818;
+}
+.bs-stage {
+  --u: calc(min(100vmax, 220vh, 300vw, 1080px) / 2732);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  transform: translateY(calc(-48 * var(--u)));
+}
+@supports (width: 1cqmax) {
+  .bs-stage { --u: calc(min(100cqmax, 220cqh, 300cqw, 1080px) / 2732); }
+}
+.bs-stage p {
+  margin: 0;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.bs-mark svg {
+  display: block;
+  width: calc(440 * var(--u));
+  height: auto;
+}
+.bs-stage .bs-church {
+  margin-top: calc(64 * var(--u));
+  font-size: calc(114 * var(--u));
+  letter-spacing: 0.025em;
+  padding-left: 0.025em;
+}
+.bs-stage .bs-cafe {
+  margin-top: calc(18 * var(--u));
+  font-size: calc(76 * var(--u));
+  letter-spacing: 0.1em;
+  padding-left: 0.1em;
+}
+.bs-message {
+  margin-top: calc(132 * var(--u));
+  text-align: center;
+}
+.bs-stage .bs-tag {
+  font-size: calc(66 * var(--u));
+  color: var(--bs-heading);
+}
+.bs-stage .bs-sub {
+  position: relative;
+  margin-top: calc(28 * var(--u));
+  font-size: calc(58 * var(--u));
+  font-weight: 500;
+  color: var(--bs-detail);
+}
+
+/* Android 시스템은 4배율 아이콘을 중앙에, 안내 이미지를 하단에 표시한다.
+   세로 공간이 부족한 경우에는 위의 한 묶음 배치로 돌아간다. */
+@media (orientation: portrait) and (min-height: 460px) {
+  [data-boot-splash="android"] .bs-stage {
+    --u: 0.25px;
+    transform: none;
+  }
+  [data-boot-splash="android"] .bs-message {
+    position: absolute;
+    bottom: 48px;
+    margin: 0;
+  }
+  [data-boot-splash="android"] .bs-sub {
+    font-size: 13.5px;
+  }
+}

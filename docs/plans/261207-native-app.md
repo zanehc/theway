@@ -56,7 +56,7 @@ P1~P3 코드 (커밋 `0d02a2f`, 웹 배포로 반영)
   - 2026-12-08 Google 검토 통과, 비공개 테스트 게시됨.
   - 2026-12-09 버전 2(1.0, 새 스플래시)를 비공개 테스트에 올려 Google 검토에 전송, 같은 날 오후 1:52 검토 통과·게시.
   - 남음: 테스터에게 참여 링크(`https://play.google.com/apps/testing/com.theway.cafe`) 공유, 12명 이상이 참여·설치한 상태로 14일 유지 → 프로덕션 액세스 신청.
-- App Store Connect: 1.0 심사 통과, App Store 출시(2026-12-16 확인). 링크 `https://apps.apple.com/kr/app/id6843975332`.
+- App Store Connect: 1.0(빌드 3) 심사 통과, App Store 출시(2026-12-16 확인, 상태 "배포 준비됨"). 링크 `https://apps.apple.com/kr/app/id6843975332`, QR은 `assets/store/qr/appstore-ios.png`·`.svg`.
   - 스크린샷 4장(`assets/store/ios-6.3/`), 설명·프로모션 텍스트·키워드·지원 URL·저작권, 심사 메모·연락처·심사용 계정, 빌드 1.0(1) 연결.
   - 가격 무료, 판매 지역 174곳(중국 본토 제외: 보안 평가·AIGC 신고가 필요해서).
   - Firebase에 APNs 키 `N2J7NTD43B`를 프로덕션 칸에 업로드 완료(2026-12-08). Xcode에서 직접 실행하는 디버그 빌드까지 푸시를 받으려면 같은 파일을 개발 칸에도 올린다.

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12+ system splash: the mark in the center and the tagline as the branding image
-         at the bottom (splash_branding.png, rendered by scripts/make-app-assets.mjs). -->
+    <!-- Android 12+ puts the logo and names in the center and the ordering message below. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
         <item name="windowSplashScreenBackground">@color/splash_background</item>

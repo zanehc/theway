@@ -16,14 +16,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const chrome =
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-// Brand colors from the logo guideline. The sub color is used on dark backgrounds,
-// where the main brown is too dark to read.
 const BROWN = '#9F5423';
-const BROWN_ON_DARK = '#C48A54';
-// Page backgrounds of the light / dark themes (--c-surface-soft in app/tailwind.css),
-// so the splash blends into the first screen.
-const LIGHT_BG = '#f8f8f8';
-const DARK_BG = '#181818';
+const splashCss = readFileSync(join(root, 'app/boot-splash.css'), 'utf8');
 
 // Marketing line on the splash: ordering ahead means less waiting in line after the
 // service and more time with each other. The cafe's name 이음 means "connecting".
@@ -40,84 +34,65 @@ const font = (file, weight) =>
   ).toString('base64')}) format('woff2'); }`;
 const fonts = font('Paperlogy-7Bold.woff2', 700) + font('Paperlogy-5Medium.woff2', 500);
 
-/**
- * @param {object} o
- * @param {number} o.size        canvas width (and height unless o.height is set) in px
- * @param {number} [o.height]    canvas height in px
- * @param {string} o.background  CSS color, or 'transparent'
- * @param {string} o.color       color of the mark and text
- * @param {string} [o.muted]     color of the secondary text
- * @param {number} o.markWidth   width of the mark in px (0 = no mark)
- * @param {'splash'|'branding'} [o.text] splash: cafe name, tagline and church name around the mark;
- *                               branding: the tagline alone (Android 12+ branding image)
- * @param {number} [o.lift]      px to move the content up; a triangle looks low when centered by its box
- */
-function page({ size, height = size, background, color, muted = color, markWidth, text, lift = 0 }) {
-  const m = markWidth;
-  let body = markWidth ? markSvg : '';
-  let css = '';
-  if (text === 'splash') {
-    body += `<p class="cafe">이음카페</p><p class="tag">${TAGLINE}</p><p class="sub">${SUBLINE}</p>
-      <p class="church">길을여는교회</p>`;
-    css = `
-      .cafe { margin-top: ${Math.round(m * 0.17)}px; font: 700 ${Math.round(m * 0.3)}px Paperlogy; letter-spacing: 0.06em; }
-      .tag { margin-top: ${Math.round(m * 0.2)}px; font: 700 ${Math.round(m * 0.15)}px Paperlogy; color: ${muted}; }
-      .sub { margin-top: ${Math.round(m * 0.06)}px; font: 500 ${Math.round(m * 0.1)}px Paperlogy; color: ${muted}; opacity: 0.75; }
-      .church { position: absolute; bottom: ${Math.round(height * 0.085)}px; left: 0; right: 0; text-align: center;
-        font: 700 ${Math.round(m * 0.11)}px Paperlogy; letter-spacing: 0.12em; opacity: 0.85; }`;
-  } else if (text === 'branding') {
-    body += `<p class="tag">${TAGLINE}</p>`;
-    css = `.tag { font: 700 ${Math.round(height * 0.26)}px Paperlogy; }`;
-  }
-  return `<!doctype html><meta charset="utf-8"><style>${fonts}
-    html, body { margin: 0; width: ${size}px; height: ${height}px; background: ${background}; }
-    body { display: flex; flex-direction: column; align-items: center; justify-content: center;
-      color: ${color}; transform: translateY(-${lift}px); }
+function iconPage({ size, background, markWidth, lift = 0 }) {
+  return `<!doctype html><style>
+    html, body { margin: 0; width: ${size}px; height: ${size}px; background: ${background}; }
+    body { display: flex; align-items: center; justify-content: center;
+      color: ${BROWN}; transform: translateY(-${lift}px); }
     svg { width: ${markWidth}px; display: block; }
-    p { margin: 0; line-height: 1.2; white-space: nowrap; }${css}
-  </style>${body}`;
+  </style>${markWidth ? markSvg : ''}`;
 }
 
-// Secondary text: a softer brown that still reads on each background.
-const MUTED = '#6E4A33';
-const MUTED_ON_DARK = '#D9C2AC';
+function splashPage({ theme, part }) {
+  const identity = `<div class="bs-mark">${markSvg}</div>
+    <p class="bs-church">길을여는교회</p><p class="bs-cafe">이음카페</p>`;
+  const message = `<div class="bs-message"><p class="bs-tag">${TAGLINE}</p><p class="bs-sub">${SUBLINE}</p></div>`;
+  // Android positions the two parts independently, at 4 pixels per dp.
+  const androidCss = `
+    [data-theme] .boot-splash { background: transparent; }
+    body .bs-stage { transform: none; }
+    .bs-stage .bs-message { margin-top: 0; }
+    .bs-stage .bs-sub { font-size: 54px; }`;
+  return `<!doctype html><html lang="ko" data-theme="${theme}"><meta charset="utf-8">
+    <style>${fonts}
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      ${splashCss}
+      body .bs-stage { --u: 1px; }
+      ${part ? androidCss : ''}
+    </style>
+    <body class="boot-splash"><div class="bs-stage">
+      ${part === 'branding' ? '' : identity}
+      ${part === 'icon' ? '' : message}
+    </div></body></html>`;
+}
 
 const images = {
   // iOS app icon (and the legacy Android icon): mark only, the name is shown under the icon.
-  'icon-only.png': { size: 1024, background: '#ffffff', color: BROWN, markWidth: 640, lift: 30 },
+  'icon-only.png': { size: 1024, background: '#ffffff', markWidth: 640, lift: 30 },
   // Android adaptive icon: the launcher masks the foreground, so the mark stays inside the
   // central safe circle (61% of the canvas).
-  'icon-foreground.png': { size: 1024, background: 'transparent', color: BROWN, markWidth: 460, lift: 20 },
-  'icon-background.png': { size: 1024, background: '#ffffff', color: BROWN, markWidth: 0 },
-  // Splash screens are cropped to each screen from the center (a portrait phone shows about the
-  // middle 1200px of the width), so the content stays inside that band.
-  'splash.png': {
-    size: 2732, background: LIGHT_BG, color: BROWN, muted: MUTED, markWidth: 480, text: 'splash', lift: 60,
-  },
-  'splash-dark.png': {
-    size: 2732, background: DARK_BG, color: BROWN_ON_DARK, muted: MUTED_ON_DARK, markWidth: 480, text: 'splash',
-    lift: 60,
-  },
+  'icon-foreground.png': { size: 1024, background: 'transparent', markWidth: 460, lift: 20 },
+  'icon-background.png': { size: 1024, background: '#ffffff', markWidth: 0 },
+  'splash.png': { size: 2732, theme: 'light' },
+  'splash-dark.png': { size: 2732, theme: 'dark' },
 };
 
-// Android 12+ draws its own splash: the mark (vector res/drawable/splash_icon.xml) on a plain color,
-// with no room for text, so the tagline goes in the branding image at the bottom
-// (200x80dp at xxxhdpi, only read from values-v31).
 const androidRes = join(root, 'android/app/src/main/res');
-const branding = { size: 800, height: 320, background: 'transparent', markWidth: 0, text: 'branding' };
 const work = mkdtempSync(join(tmpdir(), 'app-assets-'));
 try {
   const outputs = Object.entries(images).map(([name, options]) => [join(root, 'assets', name), options]);
-  for (const [directory, muted] of [
-    ['drawable-xxxhdpi', MUTED],
-    ['drawable-night-xxxhdpi', MUTED_ON_DARK],
+  for (const [directory, theme] of [
+    ['drawable-xxxhdpi', 'light'],
+    ['drawable-night-xxxhdpi', 'dark'],
   ]) {
-    outputs.push([join(androidRes, directory, 'splash_branding.png'), { ...branding, color: muted }]);
+    // The center icon is 288dp with a 192dp circular safe area. The bottom image is 200x80dp.
+    outputs.push([join(androidRes, directory, 'splash_icon.png'), { size: 1152, theme, part: 'icon' }]);
+    outputs.push([join(androidRes, directory, 'splash_branding.png'), { size: 800, height: 320, theme, part: 'branding' }]);
   }
   for (const [output, options] of outputs) {
     mkdirSync(dirname(output), { recursive: true });
     const html = join(work, 'asset.html');
-    writeFileSync(html, page(options));
+    writeFileSync(html, options.theme ? splashPage(options) : iconPage(options));
     execFileSync(
       chrome,
       [

@@ -1,3 +1,5 @@
+@import "./boot-splash.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -277,12 +279,6 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/*
- * 시작 로딩 화면 (app/components/BootSplash.tsx).
- * 네이티브 스플래시 이미지(scripts/make-app-assets.mjs, 2732px 정사각형을 화면에 꽉 차게 자름)와
- * 같은 자리에 같은 크기로 그려야 전환이 보이지 않는다. 그래서 이미지의 1px 을 --u 로 두고
- * 이미지와 같은 수치를 그대로 쓴다. 꽉 차게 자르므로 1px = 화면의 긴 변 / 2732.
- */
 html[data-boot-splash="off"] .boot-splash { display: none; }
 .boot-splash {
   position: fixed;
@@ -290,21 +286,12 @@ html[data-boot-splash="off"] .boot-splash { display: none; }
   z-index: 9999;
   overflow: hidden;
   container-type: size;
-  background: #f8f8f8;
-  color: #9f5423;
-  --bs-muted: #6e4a33;
   opacity: 1;
   transition: opacity 300ms ease-out;
   user-select: none;
   -webkit-user-select: none;
-  font-family: 'Paperlogy', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
   /* 스크립트가 끝내 실행되지 않아도 화면이 영원히 덮이지 않게 */
   animation: bs-failsafe 300ms ease-out 12s forwards;
-}
-[data-theme="dark"] .boot-splash {
-  background: #181818;
-  color: #c48a54;
-  --bs-muted: #d9c2ac;
 }
 .boot-splash.leaving {
   opacity: 0;
@@ -313,76 +300,12 @@ html[data-boot-splash="off"] .boot-splash { display: none; }
 @keyframes bs-failsafe {
   to { opacity: 0; visibility: hidden; }
 }
-.bs-stage {
-  --u: calc(max(100vw, 100vh) / 2732);
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(2732 * var(--u));
-  height: calc(2732 * var(--u));
-  margin-left: calc(-1366 * var(--u));
-  margin-top: calc(-1366 * var(--u));
-  transform: translateY(calc(-60 * var(--u)));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-@supports (width: 1cqmax) {
-  .bs-stage { --u: calc(100cqmax / 2732); }
-}
-.bs-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.bs-stage p {
-  margin: 0;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.bs-mark svg {
-  display: block;
-  width: calc(480 * var(--u));
-  height: auto;
-}
-.bs-cafe {
-  margin-top: calc(82 * var(--u)) !important;
-  font-weight: 700;
-  font-size: calc(144 * var(--u));
-  letter-spacing: 0.06em;
-}
-.bs-tag {
-  margin-top: calc(96 * var(--u)) !important;
-  font-weight: 700;
-  font-size: calc(72 * var(--u));
-  color: var(--bs-muted);
-}
-.bs-sub {
-  position: relative;
-  margin-top: calc(29 * var(--u)) !important;
-  font-weight: 500;
-  font-size: calc(48 * var(--u));
-  color: var(--bs-muted);
-  color: color-mix(in srgb, var(--bs-muted) 75%, transparent);
-}
-.bs-church {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(232 * var(--u));
-  text-align: center;
-  font-weight: 700;
-  font-size: calc(53 * var(--u));
-  letter-spacing: 0.12em;
-  opacity: 0.85;
-}
 /* 진행 막대: 네이티브 스플래시에는 없고, 넘겨받은 뒤 문구 아래에 살며시 나타난다(배치에는 영향 없음). */
 .bs-progress {
   position: absolute;
   left: 50%;
-  top: calc(100% + 110 * var(--u));
-  width: calc(300 * var(--u));
+  top: calc(100% + 96 * var(--u));
+  width: calc(360 * var(--u));
   min-width: 84px;
   height: 3px;
   transform: translateX(-50%);
@@ -390,12 +313,10 @@ html[data-boot-splash="off"] .boot-splash { display: none; }
   overflow: hidden;
   background: rgba(159, 84, 35, 0.16);
   background: color-mix(in srgb, currentColor 16%, transparent);
-  color: inherit;
+  color: var(--bs-brand);
   opacity: 0;
   animation: bs-appear 360ms ease-out 450ms forwards;
 }
-.boot-splash .bs-progress { color: #9f5423; }
-[data-theme="dark"] .boot-splash .bs-progress { color: #c48a54; }
 .bs-progress-bar {
   position: absolute;
   inset: 0 auto 0 0;

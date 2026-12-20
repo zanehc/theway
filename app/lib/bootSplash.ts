@@ -35,7 +35,8 @@ export function needsPageReady(pathname: string | null | undefined): boolean {
  */
 export const bootSplashScript = `(function(){var r=document.documentElement,p=location.pathname||"/",s=${JSON.stringify(
   SKIP_PREFIXES
-)};for(var i=0;i<s.length;i++){if(p===s[i]||p.indexOf(s[i]+"/")===0){r.setAttribute("data-boot-splash","off");break;}}})();`;
+)};for(var i=0;i<s.length;i++){if(p===s[i]||p.indexOf(s[i]+"/")===0){r.setAttribute("data-boot-splash","off");return;}}
+if(/Android.*IeumCafeApp/.test(navigator.userAgent))r.setAttribute("data-boot-splash","android");})();`;
 
 let authReady = false;
 let pageReady = false;
