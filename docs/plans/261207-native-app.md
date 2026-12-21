@@ -67,6 +67,7 @@ P1~P3 코드 (커밋 `0d02a2f`, 웹 배포로 반영)
   - 2026-12-16 7일째 "심사 대기 중"이라 신속 심사를 요청(developer.apple.com/contact/app-store/?topic=expedite, 앱 목록에서 이음카페·iOS 선택). 양식에 사유 입력란은 없고, 접수 확인 문구는 "We'll expedite review for 이음카페." 반려 후 재제출해도 신속 대기열로 자동 복귀한다.
   - 2026-12-16 신속 심사 요청 뒤 같은 날 승인·출시 확인: iTunes lookup(`itunes.apple.com/lookup?id=6843975332&country=kr`)에 이음카페 1.0이 조회되고 스토어 페이지가 200으로 응답.
   - TestFlight 내부 그룹 "운영팀" 생성, 계정 소유자 초대(실기기 녹화용). 심사용 계정은 admin 역할.
+  - 2026-12-21 iPad 지원 빌드 1.1(4)를 같은 방식(`xcodebuild archive` + `-exportArchive`)으로 App Store Connect에 업로드. App Store Connect 웹이 로그아웃 상태라 1.1 버전 생성·iPad 스크린샷(`assets/store/ipad-13/`) 등록·심사 제출은 아직 하지 못했다. Android는 회전 잠금이 없어 태블릿 가로 화면이 기존 빌드(versionCode 3)에서 그대로 동작한다(Pixel Tablet 에뮬레이터에서 확인).
 
 확인하며 알게 된 것
 
