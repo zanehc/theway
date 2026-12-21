@@ -13,7 +13,24 @@ export type ReviewCartItem = {
   quantity: number;
   total_price: number;
   options?: ItemOptions[];
+  /** 판매 중지 메뉴를 주문 수정에서 남겨 둘 때: 원래 주문에 있던 수량까지만 담을 수 있다 */
+  maxQuantity?: number;
 };
+
+/** 쿠폰 할인 공식 (서버 orderPricing.server.ts, DB 함수 create_order_with_items / update_order_items 와 같음) */
+export function couponDiscountAmount(subtotal: number, discountPercent: number) {
+  if (!Number.isFinite(discountPercent) || discountPercent <= 0) return 0;
+  return Math.min(subtotal, Math.round((subtotal * discountPercent) / 100));
+}
+
+/** 주문 수정 화면: 이 주문에 이미 쓴 쿠폰. 할인율이 있으면 같은 공식으로, 없으면 원래 할인 금액까지 유지 */
+export type AppliedOrderCoupon = { discountPercent: number | null; discountAmount: number };
+
+export function appliedCouponDiscount(subtotal: number, coupon: AppliedOrderCoupon | null | undefined) {
+  if (!coupon) return 0;
+  if (coupon.discountPercent != null) return couponDiscountAmount(subtotal, coupon.discountPercent);
+  return Math.min(subtotal, Math.max(0, coupon.discountAmount || 0));
+}
 
 type Props = {
   cart: ReviewCartItem[];
@@ -27,8 +44,11 @@ type Props = {
   onUpdateOptions: (menuId: string, index: number, opts: ItemOptions) => void;
   onNotesChange: (notes: string) => void;
   onSubmit: () => void;
-  submitLabel?: string;
+  /** 버튼 문구의 동사 ("주문하기", "수정 저장"). 금액은 할인 뒤 금액으로 앞에 붙는다 */
+  submitVerb?: string;
   submittingLabel?: string;
+  /** 주문 수정: 이 주문에 쓴 쿠폰 (고를 수 없고 할인만 유지) */
+  appliedCoupon?: AppliedOrderCoupon | null;
   coupons?: Coupon[];
   selectedCouponId?: string;
   onSelectCoupon?: (couponId: string) => void;
@@ -91,8 +111,9 @@ export default function OrderReviewSheet({
   onUpdateOptions,
   onNotesChange,
   onSubmit,
-  submitLabel,
+  submitVerb = "주문하기",
   submittingLabel,
+  appliedCoupon,
   coupons = [],
   selectedCouponId = "",
   onSelectCoupon,
@@ -107,8 +128,10 @@ export default function OrderReviewSheet({
     `${c.discount_percent}% 할인${c.description ? ` · ${c.description}` : c.target_type === "group" ? " · 목장 쿠폰" : ""}`;
 
   const selectedCoupon = coupons.find((c) => c.id === selectedCouponId) || null;
-  const discountAmount = selectedCoupon
-    ? Math.min(totalAmount, Math.round((totalAmount * selectedCoupon.discount_percent) / 100))
+  const discountAmount = appliedCoupon
+    ? appliedCouponDiscount(totalAmount, appliedCoupon)
+    : selectedCoupon
+    ? couponDiscountAmount(totalAmount, selectedCoupon.discount_percent)
     : 0;
   const finalAmount = totalAmount - discountAmount;
   const hasDiscount = discountAmount > 0;
@@ -199,7 +222,20 @@ export default function OrderReviewSheet({
               )}
             </div>
 
-            {hasDiscount && selectedCoupon && (
+            {appliedCoupon && (hasDiscount || appliedCoupon.discountPercent != null) && (
+              <div className="mt-2 flex items-center justify-between rounded-xl bg-primary/10 px-3 py-2">
+                <span className="text-xs font-black text-link">
+                  {appliedCoupon.discountPercent != null
+                    ? `이 주문에 쓴 쿠폰 ${appliedCoupon.discountPercent}% 유지`
+                    : "이 주문에 쓴 쿠폰 할인 유지"}
+                </span>
+                <span className="text-xs font-black text-link">
+                  -₩{discountAmount.toLocaleString()} 할인
+                </span>
+              </div>
+            )}
+
+            {hasDiscount && !appliedCoupon && selectedCoupon && (
               <div className="mt-2 flex items-center justify-between rounded-xl bg-primary/10 px-3 py-2">
                 <span className="text-xs font-black text-link">
                   쿠폰 {selectedCoupon.discount_percent}% 적용
@@ -226,6 +262,11 @@ export default function OrderReviewSheet({
                     <p className="mt-1 text-sm font-bold text-mute">
                       ₩{item.menu.price.toLocaleString()} · 소계 ₩{item.total_price.toLocaleString()}
                     </p>
+                    {item.maxQuantity !== undefined && (
+                      <p className="mt-1 text-xs font-black text-red-600">
+                        판매 중지 메뉴 · 기존 {item.maxQuantity}잔까지만 남길 수 있어요
+                      </p>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1 rounded-full bg-surface-soft p-1">
                     <button
@@ -240,7 +281,8 @@ export default function OrderReviewSheet({
                     <button
                       type="button"
                       onClick={() => onUpdateQuantity(item.menu.id, item.quantity + 1)}
-                      className="flex h-10 w-10 items-center justify-center rounded-full bg-canvas text-base font-black text-body hover:bg-secondary-bg"
+                      disabled={item.maxQuantity !== undefined && item.quantity >= item.maxQuantity}
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-canvas text-base font-black text-body hover:bg-secondary-bg disabled:cursor-not-allowed disabled:opacity-30"
                       aria-label={`${item.menu.name} 수량 늘리기`}
                     >
                       +
@@ -341,9 +383,7 @@ export default function OrderReviewSheet({
           >
             {isSubmitting
               ? (submittingLabel || "주문 처리 중...")
-              : hasDiscount
-              ? `₩${finalAmount.toLocaleString()} 주문하기`
-              : (submitLabel || `₩${totalAmount.toLocaleString()} 주문하기`)}
+              : `₩${finalAmount.toLocaleString()} ${submitVerb}`}
           </button>
         </div>
       </div>

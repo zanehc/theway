@@ -14,6 +14,8 @@ export type HistoryOrder = {
   church_group?: string | null;
   total_amount?: number | null;
   discount_amount?: number | null;
+  /** 이 주문에 쓴 쿠폰 (수정 화면이 같은 할인율로 다시 계산하는 데 쓴다) */
+  coupon?: { discount_percent: number } | null;
   status: OrderStatus;
   notes?: string | null;
   cancellation_reason?: string | null;

@@ -9,8 +9,8 @@ import { createServerSupabaseClient, supabase } from "~/lib/supabase";
 import { MenuListSkeleton } from "~/components/LoadingSkeleton";
 import { getAccessToken } from "~/lib/authClient";
 import { useNotifications } from "~/contexts/NotificationContext";
-import OrderReviewSheet, { type ReviewCartItem } from "~/components/OrderReviewSheet";
-import { priceOrderItems, OrderPricingError } from "~/lib/orderPricing.server";
+import OrderReviewSheet, { appliedCouponDiscount, type AppliedOrderCoupon, type ReviewCartItem } from "~/components/OrderReviewSheet";
+import { priceOrderItems, OrderPricingError, orderWriteErrorMessage } from "~/lib/orderPricing.server";
 import { placeOrder } from "~/lib/orderPlacement.server";
 import { buildItemNotes, parseItemNotes, type ItemOptions } from "~/lib/orderOptions";
 
@@ -254,50 +254,39 @@ export async function action({ request }: ActionFunctionArgs) {
         return json({ error: '본인 주문만 수정할 수 있습니다.' }, { status: 403 });
       }
 
-      // 수정 화면은 쿠폰 없이 품목 합계를 보여주고, 저장도 그 합계로 해 왔다(기존 동작 유지).
-      // 금액만 서버가 메뉴 가격으로 다시 계산한다.
-      const priced = await priceOrderItems(items, serverSupabase);
-      const totalAmount = priced.subtotal;
-      const orderItems = priced.items.map((item) => ({
-        order_id: orderId,
-        menu_id: item.menu_id,
-        quantity: item.quantity,
-        unit_price: item.unit_price,
-        total_price: item.total_price,
-        notes: item.notes || null,
-      }));
-
-      const { error: deleteItemsError } = await serverSupabase
+      // 판매 중지 메뉴는 원래 주문에 있던 수량까지만 남길 수 있다.
+      const { data: originalItems, error: originalItemsError } = await serverSupabase
         .from('order_items')
-        .delete()
+        .select('menu_id, quantity')
         .eq('order_id', orderId);
-
-      if (deleteItemsError) {
-        console.error('Update order delete items error:', deleteItemsError);
-        return json({ error: '기존 주문 항목을 수정하지 못했습니다.' }, { status: 500 });
+      if (originalItemsError) {
+        console.error('Update order original items error:', originalItemsError);
+        return json({ error: '주문 수정에 실패했습니다.' }, { status: 500 });
+      }
+      const keepUnavailable = new Map<string, number>();
+      for (const item of originalItems || []) {
+        keepUnavailable.set(item.menu_id, (keepUnavailable.get(item.menu_id) ?? 0) + Number(item.quantity || 0));
       }
 
-      const { error: insertItemsError } = await serverSupabase
-        .from('order_items')
-        .insert(orderItems);
-
-      if (insertItemsError) {
-        console.error('Update order insert items error:', insertItemsError);
-        return json({ error: '새 주문 항목을 저장하지 못했습니다.' }, { status: 500 });
-      }
-
-      const { data: updatedOrder, error: updateOrderError } = await serverSupabase
-        .from('orders')
-        .update({
-          total_amount: totalAmount,
-          notes: notes || null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', orderId)
-        .select('id')
-        .single();
+      // 저장 전 검증(안내 문구용). 품목 교체·합계·쿠폰 할인 재계산은 DB 함수가 한 트랜잭션으로 한다:
+      // 주문 행을 잠가 pending 인지 다시 확인하고, 이 주문에 쓴 쿠폰 할인을 같은 공식으로 다시 적용한다
+      // (쿠폰은 다시 소진하지 않는다). 중간에 실패하면 원래 품목·금액 그대로 남는다.
+      const priced = await priceOrderItems(items, serverSupabase, { keepUnavailable });
+      const { data: updatedOrder, error: updateOrderError } = await serverSupabase.rpc('update_order_items', {
+        p_order_id: orderId,
+        p_notes: notes || null,
+        p_items: priced.items.map(({ menu_id, quantity, notes: itemNotes }) => ({
+          menu_id,
+          quantity,
+          notes: itemNotes ?? null,
+        })),
+      });
 
       if (updateOrderError || !updatedOrder) {
+        const known = orderWriteErrorMessage(updateOrderError);
+        if (known) {
+          return json({ error: known }, { status: 400 });
+        }
         console.error('Update order error:', updateOrderError);
         return json({ error: '주문 수정에 실패했습니다.' }, { status: 500 });
       }
@@ -321,12 +310,32 @@ function normalizeItemOptions(options: ItemOptions[] | undefined, quantity: numb
   return Array.from({ length: quantity }, (_, index) => options?.[index] || {});
 }
 
-function groupOrderItemsForCart(items: any[], menus: Menu[]): CartItem[] {
+// menus 는 판매 중인 메뉴만 들어 있다. 판매 중지 메뉴는 기본적으로 빼고(dropped 로 센다),
+// 주문 수정(keepUnavailable)일 때만 원래 수량까지 남긴다(item.menu 의 이름·가격을 쓰고 maxQuantity 를 건다).
+function groupOrderItemsForCart(
+  items: any[],
+  menus: Menu[],
+  options: { keepUnavailable?: boolean } = {}
+): { cart: CartItem[]; dropped: number } {
   const grouped = new Map<string, CartItem>();
+  let dropped = 0;
 
   for (const item of items || []) {
-    const menu = menus.find((m: any) => m.id === item.menu_id);
-    if (!menu) continue;
+    let menu = menus.find((m: any) => m.id === item.menu_id);
+    let unavailable = false;
+    if (!menu && options.keepUnavailable && item.menu?.id === item.menu_id && item.menu?.name) {
+      menu = {
+        ...item.menu,
+        price: Number(item.menu.price),
+        category: item.menu.category || '',
+        is_available: false,
+      } as Menu;
+      unavailable = true;
+    }
+    if (!menu) {
+      dropped += Number(item.quantity || 1);
+      continue;
+    }
 
     const existing = grouped.get(menu.id);
     const itemQuantity = Number(item.quantity || 1);
@@ -339,6 +348,7 @@ function groupOrderItemsForCart(items: any[], menus: Menu[]): CartItem[] {
         quantity: nextQuantity,
         total_price: nextQuantity * menu.price,
         options: [...normalizeItemOptions(existing.options, existing.quantity), ...itemOptions],
+        ...(unavailable ? { maxQuantity: nextQuantity } : {}),
       });
     } else {
       grouped.set(menu.id, {
@@ -346,11 +356,12 @@ function groupOrderItemsForCart(items: any[], menus: Menu[]): CartItem[] {
         quantity: itemQuantity,
         total_price: itemQuantity * menu.price,
         options: itemOptions,
+        ...(unavailable ? { maxQuantity: itemQuantity } : {}),
       });
     }
   }
 
-  return Array.from(grouped.values());
+  return { cart: Array.from(grouped.values()), dropped };
 }
 
 export default function NewOrder() {
@@ -366,7 +377,7 @@ export default function NewOrder() {
   const [churchGroup, setChurchGroup] = useState('');
   const [notes, setNotes] = useState('');
   const [showReview, setShowReview] = useState(false);
-  const [editingOrder, setEditingOrder] = useState<{ id: string; orderNumber?: string } | null>(null);
+  const [editingOrder, setEditingOrder] = useState<{ id: string; orderNumber?: string; coupon?: AppliedOrderCoupon | null } | null>(null);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [selectedCouponId, setSelectedCouponId] = useState('');
   const editBroadcastRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -468,7 +479,9 @@ export default function NewOrder() {
         setChurchGroup(reorder.churchGroup || '');
         setNotes(reorder.notes || '');
         if (Array.isArray(reorder.items)) {
-          setCart(groupOrderItemsForCart(reorder.items, menus));
+          const { cart: nextCart, dropped } = groupOrderItemsForCart(reorder.items, menus);
+          setCart(nextCart);
+          if (dropped > 0) addToast('판매가 중지된 메뉴는 빼고 담았습니다.', 'warning');
         }
       } catch (e) { /* 무시 */ }
       localStorage.removeItem('reorder');
@@ -481,7 +494,9 @@ export default function NewOrder() {
         const quickOrderItems = JSON.parse(quickOrderRaw);
         if (Array.isArray(quickOrderItems)) {
           // 주문은 잔 단위(quantity 1) 행으로 저장되므로 같은 메뉴끼리 합치고 옵션(notes)도 살린다.
-          setCart(groupOrderItemsForCart(quickOrderItems, menus));
+          const { cart: nextCart, dropped } = groupOrderItemsForCart(quickOrderItems, menus);
+          setCart(nextCart);
+          if (dropped > 0) addToast('판매가 중지된 메뉴는 빼고 담았습니다.', 'warning');
         }
       } catch (e) { /* 무시 */ }
       localStorage.removeItem('quickOrderItems');
@@ -491,12 +506,22 @@ export default function NewOrder() {
     if (editOrderRaw) {
       try {
         const editOrder = JSON.parse(editOrderRaw);
-        setEditingOrder({ id: editOrder.id, orderNumber: editOrder.orderNumber });
+        const discountPercent = Number(editOrder.couponPercent);
+        const discountAmount = Number(editOrder.discountAmount || 0);
+        setEditingOrder({
+          id: editOrder.id,
+          orderNumber: editOrder.orderNumber,
+          coupon: editOrder.couponPercent != null && Number.isFinite(discountPercent)
+            ? { discountPercent, discountAmount }
+            : discountAmount > 0
+            ? { discountPercent: null, discountAmount }
+            : null,
+        });
         setCustomerName(editOrder.customerName || '');
         setChurchGroup(editOrder.churchGroup || '');
         setNotes(editOrder.notes || '');
         if (Array.isArray(editOrder.items)) {
-          setCart(groupOrderItemsForCart(editOrder.items, menus));
+          setCart(groupOrderItemsForCart(editOrder.items, menus, { keepUnavailable: true }).cart);
         }
       } catch (e) { /* 무시 */ }
       localStorage.removeItem('editOrder');
@@ -611,7 +636,10 @@ export default function NewOrder() {
     });
   };
 
-  const updateQuantity = (menuId: string, quantity: number) => {
+  const updateQuantity = (menuId: string, requestedQuantity: number) => {
+    // 판매 중지 메뉴(주문 수정에서 남겨 둔 것)는 원래 수량을 넘길 수 없다.
+    const limit = cart.find(item => item.menu.id === menuId)?.maxQuantity;
+    const quantity = limit !== undefined ? Math.min(requestedQuantity, limit) : requestedQuantity;
     if (quantity <= 0) {
       setCart(prev => prev.filter(item => item.menu.id !== menuId));
     } else {
@@ -677,7 +705,10 @@ export default function NewOrder() {
     return { label: editingOrder ? '수정 확인' : '주문보기', disabled: !hasProfile, onClick: () => setShowReview(true) };
   })();
 
-  const totalAmount = cart.reduce((sum, item) => sum + item.total_price, 0);
+  const subtotalAmount = cart.reduce((sum, item) => sum + item.total_price, 0);
+  // 주문 수정: 이 주문에 쓴 쿠폰 할인을 같은 공식으로 유지한다(저장 금액과 같음).
+  // 새 주문: 쿠폰은 확인 화면에서 고르므로 여기서는 할인 전 합계.
+  const totalAmount = subtotalAmount - appliedCouponDiscount(subtotalAmount, editingOrder?.coupon);
 
   const submitOrder = async () => {
     if (submitLockRef.current) return;
@@ -747,6 +778,9 @@ export default function NewOrder() {
               <div>
                 <h4 className="text-sm font-black leading-tight text-ink">{item.menu.name}</h4>
                 <p className="mt-1 text-xs font-bold text-mute">₩{item.menu.price.toLocaleString()} · {item.quantity}개</p>
+                {item.maxQuantity !== undefined && (
+                  <p className="mt-1 text-xs font-black text-red-600">판매 중지 · 기존 {item.maxQuantity}잔까지</p>
+                )}
               </div>
               <button
                 type="button"
@@ -770,7 +804,7 @@ export default function NewOrder() {
                 <input
                   type="number"
                   min="0"
-                  max="99"
+                  max={item.maxQuantity ?? 99}
                   value={item.quantity}
                   onChange={(event) => {
                     const value = parseInt(event.target.value) || 0;
@@ -783,7 +817,8 @@ export default function NewOrder() {
                 <button
                   type="button"
                   onClick={() => updateQuantity(item.menu.id, item.quantity + 1)}
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-card text-base font-black text-body transition-colors hover:bg-secondary-bg"
+                  disabled={item.maxQuantity !== undefined && item.quantity >= item.maxQuantity}
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-card text-base font-black text-body transition-colors hover:bg-secondary-bg disabled:cursor-not-allowed disabled:opacity-30"
                   aria-label={`${item.menu.name} 장바구니 수량 늘리기`}
                 >
                   +
@@ -1091,7 +1126,8 @@ export default function NewOrder() {
         onUpdateOptions={updateItemOptions}
         onNotesChange={setNotes}
         onSubmit={submitOrder}
-        submitLabel={`₩${totalAmount.toLocaleString()} ${editingOrder ? '수정 저장' : '주문하기'}`}
+        submitVerb={editingOrder ? '수정 저장' : '주문하기'}
+        appliedCoupon={editingOrder?.coupon ?? null}
         submittingLabel={editingOrder ? '수정 중...' : '주문 처리 중...'}
         coupons={editingOrder ? [] : coupons}
         selectedCouponId={selectedCouponId}

@@ -2,8 +2,8 @@
 // 호출하기 전에 access token 을 검증해 user 를 얻어야 하고, db 는 service role 클라이언트여야 한다
 // (일반 사용자는 RLS 때문에 orders / order_items 에 직접 쓰지 못한다).
 import type { SupabaseClient, User } from "@supabase/supabase-js";
-import { createOrder, getCouponById, redeemCoupon, OrderCreationError } from "~/lib/database";
-import { priceOrderItems, couponDiscount, OrderPricingError } from "~/lib/orderPricing.server";
+import { createOrder, getCouponById, OrderCreationError } from "~/lib/database";
+import { priceOrderItems, OrderPricingError, orderWriteErrorMessage } from "~/lib/orderPricing.server";
 
 function getSupabaseErrorDetail(error: unknown) {
   if (error && typeof error === "object") {
@@ -122,9 +122,8 @@ export type PlaceOrderResult =
 
 export async function placeOrder(db: SupabaseClient, user: User, input: PlaceOrderInput): Promise<PlaceOrderResult> {
   try {
-    // 금액은 서버가 메뉴 가격으로 계산한다 (화면이 보낸 가격은 쓰지 않음).
+    // 저장 전 검증: 메뉴·수량·판매 중지 여부 (금액은 DB 함수가 메뉴 가격으로 다시 계산해 저장한다)
     const priced = await priceOrderItems(input.items, db);
-    const subtotal = priced.subtotal;
 
     const { data: profile } = await db
       .from("users")
@@ -143,8 +142,7 @@ export async function placeOrder(db: SupabaseClient, user: User, input: PlaceOrd
       return { ok: false, status: 400, error: "이름과 소속 목장을 먼저 입력해주세요." };
     }
 
-    // 쿠폰 검증 및 할인 적용
-    let discountAmount = 0;
+    // 쿠폰 검증 (안내 문구용. 소진은 DB 함수가 주문 저장과 같은 트랜잭션에서 잠금 후 한다)
     let appliedCouponId: string | undefined;
     const couponId = input.couponId?.trim();
     if (couponId) {
@@ -156,11 +154,8 @@ export async function placeOrder(db: SupabaseClient, user: User, input: PlaceOrd
         return { ok: false, status: 400, error: "사용할 수 없는 쿠폰입니다. 다시 확인해주세요." };
       }
 
-      discountAmount = couponDiscount(subtotal, coupon.discount_percent);
       appliedCouponId = coupon.id;
     }
-
-    const totalAmount = subtotal - discountAmount;
 
     // Use service role client for profile ensure so RLS doesn't block
     // multi-OAuth users (e.g. same person using both Google and Kakao).
@@ -178,33 +173,27 @@ export async function placeOrder(db: SupabaseClient, user: User, input: PlaceOrd
         church_group: churchGroup,
         payment_method: input.paymentMethod,
         notes: input.notes?.trim() || undefined,
-        total_amount: totalAmount,
         coupon_id: appliedCouponId,
-        discount_amount: discountAmount,
-        items: priced.items,
+        items: priced.items.map(({ menu_id, quantity, notes }) => ({ menu_id, quantity, notes })),
       },
       db
     );
-
-    // 1회용 쿠폰 소진 (주문 생성 후)
-    if (appliedCouponId) {
-      const redeemed = await redeemCoupon(appliedCouponId, user.id, order.id, db);
-      if (!redeemed) {
-        console.warn("⚠️ Coupon already used at redemption time:", appliedCouponId);
-      }
-    }
 
     return {
       ok: true,
       orderId: order.id,
       orderNumber: typeof order.order_number === "string" ? order.order_number : null,
-      subtotal,
-      discountAmount,
-      totalAmount,
+      subtotal: Number(order.subtotal),
+      discountAmount: Number(order.discount_amount),
+      totalAmount: Number(order.total_amount),
     };
   } catch (error) {
     if (error instanceof OrderPricingError) {
       return { ok: false, status: 400, error: error.message };
+    }
+    const known = orderWriteErrorMessage(error instanceof OrderCreationError ? error.cause : error);
+    if (known) {
+      return { ok: false, status: 400, error: known };
     }
     console.error("Create order error:", error);
     // DB 오류 원문은 위 서버 로그에만 남기고 화면에는 내보내지 않는다.

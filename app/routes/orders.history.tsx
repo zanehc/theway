@@ -432,6 +432,8 @@ export default function OrdersHistoryPage() {
       churchGroup: order.church_group,
       notes: getOrderNotes(order),
       items: order.order_items || [],
+      couponPercent: order.coupon?.discount_percent ?? null,
+      discountAmount: Number(order.discount_amount || 0),
     }));
     navigate('/orders/new');
   }, [navigate, addToast]);

@@ -15,6 +15,7 @@ const ORDER_SELECT = `
   payment_method,
   notes,
   discount_amount,
+  coupon:coupons!orders_coupon_id_fkey (discount_percent),
   cancellation_reason,
   created_at,
   order_items (
@@ -24,7 +25,7 @@ const ORDER_SELECT = `
     unit_price,
     total_price,
     notes,
-    menu:menus (id, name, price)
+    menu:menus (id, name, price, category, is_available)
   )
 `;
 

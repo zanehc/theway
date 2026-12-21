@@ -3,7 +3,7 @@ import { sendPush } from './push';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Menu, Order, OrderItem, User, OrderWithItems, UserOrderHistory, OrderStatusUpdate, Coupon } from '~/types';
 
-type OrderCreationStep = 'orders_insert' | 'order_items_insert';
+type OrderCreationStep = 'create_order_with_items';
 
 export class OrderCreationError extends Error {
   step: OrderCreationStep;
@@ -183,59 +183,42 @@ export async function getOrderById(id: string) {
   return data as unknown as OrderWithItems;
 }
 
+// 주문+품목 저장과 쿠폰 소진은 DB 함수 create_order_with_items 가 한 트랜잭션으로 한다
+// (마이그레이션 20261221120000). 금액도 DB 가 메뉴 가격·쿠폰으로 다시 계산하고, 주문번호는 트리거가 붙인다.
+// 알림·푸시는 그 저장이 성공(커밋)한 뒤에만 보낸다.
+// writeClient 는 service role 이어야 한다(anon·authenticated 는 이 함수를 실행할 수 없다).
 export async function createOrder(orderData: {
-  user_id?: string;
+  user_id: string;
   customer_name: string;
   church_group?: string;
-  total_amount: number;
   payment_method: 'cash' | 'transfer';
   notes?: string;
   coupon_id?: string;
-  discount_amount?: number;
   items: Array<{
     menu_id: string;
     quantity: number;
-    unit_price: number;
-    total_price: number;
     notes?: string;
   }>;
 }, writeClient?: SupabaseClient) {
   try {
     const client = writeClient || getWriteClient();
-    const { data: order, error: orderError } = await client
-      .from('orders')
-      .insert({
-        user_id: orderData.user_id,
-        customer_name: orderData.customer_name,
-        church_group: orderData.church_group,
-        total_amount: orderData.total_amount,
-        payment_method: orderData.payment_method,
-        notes: orderData.notes,
-        coupon_id: orderData.coupon_id ?? null,
-        discount_amount: orderData.discount_amount ?? 0,
-        status: 'pending', // 기본 상태
-        payment_status: 'pending', // 기본 결제 상태
-      })
-      .select()
-      .single();
+    const { data: saved, error: saveError } = await client.rpc('create_order_with_items', {
+      p_user_id: orderData.user_id,
+      p_customer_name: orderData.customer_name,
+      p_church_group: orderData.church_group ?? null,
+      p_payment_method: orderData.payment_method,
+      p_notes: orderData.notes ?? null,
+      p_coupon_id: orderData.coupon_id ?? null,
+      p_items: orderData.items.map((item) => ({
+        menu_id: item.menu_id,
+        quantity: item.quantity,
+        notes: item.notes ?? null,
+      })),
+    });
 
-    if (orderError) throw new OrderCreationError('orders_insert', orderError);
-
-    // Insert order items
-    const orderItems = orderData.items.map(item => ({
-      order_id: order.id,
-      menu_id: item.menu_id,
-      quantity: item.quantity,
-      unit_price: item.unit_price,
-      total_price: item.total_price,
-      notes: item.notes,
-    }));
-
-    const { error: itemsError } = await client
-      .from('order_items')
-      .insert(orderItems);
-
-    if (itemsError) throw new OrderCreationError('order_items_insert', itemsError);
+    if (saveError || !saved) throw new OrderCreationError('create_order_with_items', saveError ?? 'no row');
+    const order = saved as Record<string, unknown> & { id: string; total_amount: number | string };
+    const totalAmount = Number(order.total_amount);
 
     // 주문 생성 후 알림 전송
     try {
@@ -259,7 +242,7 @@ export async function createOrder(orderData: {
 
       const orderNumber = getOrderNumberLabel(order);
       const group = orderData.church_group ? ` · ${orderData.church_group}` : '';
-      const orderMessage = `${orderData.customer_name}${group}님이 ${menuNames}를 주문했습니다. (주문번호: ${orderNumber}, 총 ${orderData.total_amount.toLocaleString()}원)`;
+      const orderMessage = `${orderData.customer_name}${group}님이 ${menuNames}를 주문했습니다. (주문번호: ${orderNumber}, 총 ${totalAmount.toLocaleString()}원)`;
 
       // 1. 주문한 사용자에게 주문 확인 알림 (있는 경우)
       if (orderData.user_id) {
@@ -887,31 +870,5 @@ export async function getCouponById(
   return (data as Coupon) || null;
 }
 
-// 1회용 쿠폰 소진 (동시성 안전: is_active=true 인 행만 업데이트)
-export async function redeemCoupon(
-  couponId: string,
-  userId: string | null,
-  orderId: string,
-  writeClient?: SupabaseClient
-): Promise<boolean> {
-  const client = writeClient || getWriteClient();
-  const { data, error } = await client
-    .from('coupons')
-    .update({
-      is_active: false,
-      used_at: new Date().toISOString(),
-      used_by_user_id: userId,
-      used_by_order_id: orderId,
-    })
-    .eq('id', couponId)
-    .eq('is_active', true)
-    .select('id');
-
-  if (error) {
-    console.error('쿠폰 소진 실패:', error);
-    return false;
-  }
-  // 업데이트된 행이 없으면 이미 사용된 쿠폰
-  return Array.isArray(data) && data.length > 0;
-}
+// 1회용 쿠폰 소진은 주문 저장과 같은 트랜잭션에서 DB 함수 create_order_with_items 가 한다(createOrder 참고).
 
