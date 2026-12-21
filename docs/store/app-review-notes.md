@@ -17,7 +17,12 @@ TestFlight로 1.0(1)을 설치한 뒤 제어 센터 > 화면 기록으로 녹화
 
 ## Notes (영문, App Store Connect에 그대로 붙여 넣기)
 
+2026-12-21 1.1(4) 제출 때 맨 앞에 0번(1.1에서 바뀐 것)을 넣고, 4번의 Anthropic 줄을 AI 주문(고객용)까지 포함하도록 고쳤다. 아래가 제출한 그대로다.
+
 ```
+0. What is new in 1.1
+This version adds iPad support. On iPad the app runs full screen in every orientation (portrait and landscape); on iPhone it stays portrait. No other native change.
+
 1. Purpose and audience
 Ieum Cafe (이음카페) is the ordering app for the cafe run by Gil-eul Yeoneun Church (길을여는교회) in South Korea. Church members and visitors order drinks before or after services instead of waiting in line, and are notified when the drink is ready. Volunteer baristas use the same app to receive new orders instantly (dedicated sound, Time Sensitive notification) and update order status. Anyone can sign up; no membership verification is required. The interface is in Korean.
 
@@ -38,7 +43,7 @@ There is no public or user-to-user content. The only free text is the optional r
 - Vercel: hosting of the app's web content
 - Firebase Cloud Messaging (Google): push notifications
 - Sign in with Apple, Google, Kakao: optional sign-in
-- Anthropic Claude API: an assistant available only to cafe administrators for drafting menu and church news text; customers do not use it
+- Anthropic Claude API: (a) AI 주문 (AI order), the round button at the bottom right of every tab: a signed-in customer types what they want, the assistant drafts an order card, and nothing is ordered until the customer taps 주문하기 on that card. The customer's chat messages and their recent drink orders are sent together with the cafe menu and the church news to generate the reply; no name, email or account identifier is sent. (b) an assistant available only to cafe administrators for drafting menu and church news text
 No payment processor or advertising/analytics SDK is used.
 
 5. Regional differences
