@@ -163,7 +163,7 @@ Required environment variables:
 
 **더웨이AI (admin-only assistant):**
 - UI: `app/components/TheWayAiChat.tsx`, opened from the admin section of 기타 (`other.tsx`). API: `app/routes/api.admin-ai.tsx`. Logic: `app/lib/aiAssistant.server.ts`.
-- Model is fixed to `claude-sonnet-5-5` (`AI_MODEL` in `app/lib/aiClient.server.ts`); no fallback to other models. Only the API *key* rotates: every call goes through `createAiMessage()`, which tries the keys in order and rests a key that hit its rate limit, spend cap or credit balance. Do not call `new Anthropic()` elsewhere.
+- Model is fixed to `claude-sonnet-5-6` (`AI_MODEL` in `app/lib/aiClient.server.ts`); no fallback to other models. Only the API *key* rotates: every call goes through `createAiMessage()`, which tries the keys in order and rests a key that hit its rate limit, spend cap or credit balance. Do not call `new Anthropic()` elsewhere.
 - The AI can only read menus / church news and create *proposals*; nothing is saved until the admin presses 적용 (`intent: "apply"`, re-validated server-side). Keep it that way.
 - Scope is deliberately limited to menu and church-news data. Do not add tools that change UI, navigation, users, orders or coupons.
 

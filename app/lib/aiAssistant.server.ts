@@ -7,7 +7,7 @@ import { DEFAULT_NEWS, type ChurchNews } from "~/lib/churchNews";
  * 더웨이AI — 관리자 전용 도우미.
  *
  * 설계 원칙
- * - 모델은 Claude Sonnet 5.5 하나로 고정한다(다른 모델로 넘기는 fallback 도 쓰지 않는다).
+ * - 모델은 Claude Sonnet 5.6 하나로 고정한다(다른 모델로 넘기는 fallback 도 쓰지 않는다).
  *   모델과 API 키 선택은 aiClient.server.ts 가 맡는다(키만 CLAUDE321 → CLAUDE123 순으로 넘어간다).
  * - AI 가 쓸 수 있는 도구는 "카페 메뉴"와 "교회소식" 데이터뿐이다. 화면·기능을 바꾸는 도구는
  *   아예 없으므로, 그런 요청은 프롬프트와 무관하게 수행될 수 없다.
