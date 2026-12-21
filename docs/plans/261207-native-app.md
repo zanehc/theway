@@ -113,7 +113,7 @@ P1~P3 코드 (커밋 `0d02a2f`, 웹 배포로 반영)
 - OAuth는 시스템 브라우저 + 커스텀 스킴(`com.theway.cafe://auth/callback`). 구글·카카오 콘솔은 건드리지 않고 Supabase 허용 목록만 추가한다.
 - Apple 로그인은 iOS 앱에서만 네이티브 방식으로 제공(`@capgo/capacitor-social-login@^8`).
 - 회원 탈퇴는 "계정 삭제 + 주문 익명화". 매출 리포트를 위해 주문 행은 남기고 `user_id = null`, `customer_name = '탈퇴회원'`으로 바꾼다.
-- iOS는 iPhone 전용·세로 고정. iPad에서도 호환 모드로 실행되며 심사 스크린샷 부담이 준다.
+- iOS는 1.1(빌드 4)부터 iPad도 지원한다(2026-12-21). iPhone은 세로 고정, iPad는 네 방향 모두. 심사에는 13인치 iPad 스크린샷(`assets/store/ipad-13/`)이 필요하고, iPad 지원은 한 번 출시하면 뺄 수 없다. (1.0은 iPhone 전용·세로 고정이었다.)
 
 ## 단계별 계획
 
