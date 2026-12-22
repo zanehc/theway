@@ -3,8 +3,8 @@ import type { OrderStatus } from "~/types";
 import OrderItemBadges, { groupOrderItems } from "./OrderItemBadges";
 import { orderSteps } from "./orderUtils";
 
-// Dense order list for phones: orders are grouped by day, each order is a two-line row
-// that opens to show the full breakdown. Wider screens keep the table in orders.history.tsx.
+// Order list for phones: orders are grouped by day, each order shows a one-line header
+// and its full breakdown. Wider screens keep the table in orders.history.tsx.
 
 export type HistoryOrder = {
   id: string;
@@ -184,14 +184,6 @@ function StepBar({ status }: { status: OrderStatus }) {
   );
 }
 
-function Chevron({ open }: { open: boolean }) {
-  return (
-    <svg className={`h-3.5 w-3.5 shrink-0 text-ash transition-transform max-[339px]:hidden ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
-    </svg>
-  );
-}
-
 type OrderRowProps = {
   order: HistoryOrder;
   isAdmin: boolean;
@@ -206,7 +198,6 @@ type OrderRowProps = {
 };
 
 const OrderRow = memo(function OrderRow({ order, isAdmin, isOwn, canEdit, showGroup, isEditing, groupBy, handlers }: OrderRowProps) {
-  const [open, setOpen] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -219,7 +210,6 @@ const OrderRow = memo(function OrderRow({ order, isAdmin, isOwn, canEdit, showGr
   const discount = Number(order.discount_amount || 0);
   const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const nextStep = ADMIN_NEXT_STEP[order.status];
-  const detailId = `order-detail-${order.id}`;
   // Staff tick drinks off while making them, so active orders keep the tappable badges.
   const showBadges = isAdmin && active;
 
@@ -236,58 +226,32 @@ const OrderRow = memo(function OrderRow({ order, isAdmin, isOwn, canEdit, showGr
 
   return (
     <li className={cancelled ? "bg-red-50/60" : ""}>
-      <div className="flex gap-2 px-3 pb-2.5 pt-2.5">
-        <button
-          type="button"
-          onClick={() => setOpen((value) => !value)}
-          aria-expanded={open}
-          aria-controls={detailId}
-          className="min-w-0 flex-1 text-left"
-        >
-          <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+      <div className="px-3 pb-2.5 pt-2.5">
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
             <RowTime date={createdAt} groupBy={groupBy} />
             <span className="max-w-[7.5em] shrink-0 truncate text-[13px] font-bold text-ink">{order.customer_name}</span>
             {showGroup && order.church_group && (
               <span className="min-w-0 truncate text-xs text-mute">{order.church_group}</span>
             )}
             <StatusChip status={order.status} />
-            <Chevron open={open} />
-          </span>
-          {!showBadges && (
-            <span className={`mt-1 block text-[13px] leading-[18px] ${open ? "" : "line-clamp-2"} ${cancelled ? "text-mute" : "text-body"}`}>
-              {items.length === 0 && "메뉴 없음"}
-              {items.map((item, index) => (
-                <span key={item.key}>
-                  {index > 0 && <span className="text-ash"> · </span>}
-                  <span className={cancelled ? "" : "font-semibold text-ink"}>{item.name}</span>
-                  <span className={`font-bold ${cancelled ? "" : "text-link"}`}> ×{item.quantity}</span>
-                  {item.notes && <span className="text-mute">({item.notes})</span>}
-                </span>
-              ))}
+          </div>
+          {/* The total is in the breakdown below; staff rows have no button, so they keep it here too. */}
+          {isAdmin ? (
+            <span className={`shrink-0 text-sm font-black tabular-nums ${cancelled ? "text-mute line-through" : "text-ink"}`}>
+              {formatWon(order.total_amount)}
             </span>
-          )}
-          {notes && !open && !showBadges && (
-            <span className="mt-0.5 block truncate text-[11px] leading-4 text-mute">
-              <span className="font-bold">요청</span> {notes}
-            </span>
-          )}
-          {active && !isAdmin && <StepBar status={order.status} />}
-        </button>
-
-        <div className="flex shrink-0 flex-col items-end justify-between gap-1.5">
-          <span className={`text-sm font-black tabular-nums ${cancelled ? "text-mute line-through" : "text-ink"}`}>
-            {formatWon(order.total_amount)}
-          </span>
-          {!isAdmin && (
+          ) : (
             <button
               type="button"
               onClick={() => handlers.onReorder(order)}
-              className="inline-flex h-9 items-center rounded-full bg-primary/10 px-3 text-xs font-black text-link hover:bg-primary/20"
+              className="inline-flex h-9 shrink-0 items-center rounded-full bg-primary/10 px-3 text-xs font-black text-link hover:bg-primary/20"
             >
               다시 주문
             </button>
           )}
         </div>
+        {active && !isAdmin && <StepBar status={order.status} />}
       </div>
 
       {showBadges && (
@@ -301,27 +265,27 @@ const OrderRow = memo(function OrderRow({ order, isAdmin, isOwn, canEdit, showGr
         </div>
       )}
 
-      {open && (
-        <div id={detailId} className="mx-3 mb-2.5 rounded-xl bg-canvas px-3 py-2.5 text-xs text-body">
-          <dl className="space-y-1">
+      <div className="mx-3 mb-2.5 rounded-xl bg-canvas px-3 py-2.5 text-xs text-body">
+        <dl className="space-y-1">
+          <div className="flex justify-between gap-3">
+            <dt className="text-mute">주문번호</dt>
+            <dd className="font-bold tabular-nums text-ink">#{getOrderNumber(order)}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-mute">주문 시각</dt>
+            <dd className="tabular-nums">
+              {createdAt.toLocaleDateString("ko-KR", { year: "numeric", month: "numeric", day: "numeric", weekday: "short" })} {formatTime(createdAt)}
+            </dd>
+          </div>
+          {order.church_group && (
             <div className="flex justify-between gap-3">
-              <dt className="text-mute">주문번호</dt>
-              <dd className="font-bold tabular-nums text-ink">#{getOrderNumber(order)}</dd>
+              <dt className="text-mute">주문자</dt>
+              <dd className="truncate">{order.customer_name} · {order.church_group}</dd>
             </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-mute">주문 시각</dt>
-              <dd className="tabular-nums">
-                {createdAt.toLocaleDateString("ko-KR", { year: "numeric", month: "numeric", day: "numeric", weekday: "short" })} {formatTime(createdAt)}
-              </dd>
-            </div>
-            {order.church_group && (
-              <div className="flex justify-between gap-3">
-                <dt className="text-mute">주문자</dt>
-                <dd className="truncate">{order.customer_name} · {order.church_group}</dd>
-              </div>
-            )}
-          </dl>
+          )}
+        </dl>
 
+        {!showBadges && (
           <ul className="mt-2 space-y-1 border-t border-hairline pt-2">
             {items.map((item) => (
               <li key={item.key}>
@@ -335,32 +299,32 @@ const OrderRow = memo(function OrderRow({ order, isAdmin, isOwn, canEdit, showGr
               </li>
             ))}
           </ul>
+        )}
 
-          <div className="mt-2 space-y-1 border-t border-hairline pt-2">
-            {discount > 0 && (
-              <div className="flex justify-between gap-3">
-                <span className="text-mute">쿠폰 할인</span>
-                <span className="font-bold tabular-nums text-link">-{formatWon(discount)}</span>
-              </div>
-            )}
+        <div className="mt-2 space-y-1 border-t border-hairline pt-2">
+          {discount > 0 && (
             <div className="flex justify-between gap-3">
-              <span className="text-mute">합계 · {totalQuantity}개</span>
-              <span className="font-black tabular-nums text-ink">{formatWon(order.total_amount)}</span>
+              <span className="text-mute">쿠폰 할인</span>
+              <span className="font-bold tabular-nums text-link">-{formatWon(discount)}</span>
             </div>
+          )}
+          <div className="flex justify-between gap-3">
+            <span className="text-mute">합계 · {totalQuantity}개</span>
+            <span className={`font-black tabular-nums ${cancelled ? "text-mute line-through" : "text-ink"}`}>{formatWon(order.total_amount)}</span>
           </div>
-
-          {notes && !showBadges && (
-            <p className="mt-2 border-t border-hairline pt-2 leading-relaxed">
-              <span className="font-bold text-ink">요청사항</span> {notes}
-            </p>
-          )}
-          {cancelled && order.cancellation_reason && (
-            <p className="mt-2 border-t border-hairline pt-2 leading-relaxed text-red-700">
-              <span className="font-bold">취소 사유</span> {order.cancellation_reason}
-            </p>
-          )}
         </div>
-      )}
+
+        {notes && !showBadges && (
+          <p className="mt-2 border-t border-hairline pt-2 leading-relaxed">
+            <span className="font-bold text-ink">요청사항</span> {notes}
+          </p>
+        )}
+        {cancelled && order.cancellation_reason && (
+          <p className="mt-2 border-t border-hairline pt-2 leading-relaxed text-red-700">
+            <span className="font-bold">취소 사유</span> {order.cancellation_reason}
+          </p>
+        )}
+      </div>
 
       {/* 고객: 본인이 넣은 접수 대기 주문만 취소·수정 */}
       {!isAdmin && pending && (isOwn || canEdit) && (
