@@ -3,12 +3,12 @@ import Anthropic from "@anthropic-ai/sdk";
 /**
  * AI 호출 공용 창구 (더웨이AI, AI 주문이 함께 쓴다).
  *
- * - 모델은 Claude Sonnet 5.5 하나로 고정한다. 다른 모델로 넘기는 fallback 은 쓰지 않는다.
+ * - 모델은 Claude Sonnet 5.6 하나로 고정한다. 다른 모델로 넘기는 fallback 은 쓰지 않는다.
  * - API 키는 여러 개를 순서대로 쓴다. 앞의 키가 한도(요청 한도·월 사용 한도·잔액)에 걸리면
  *   다음 키로 넘어가고, 걸린 키는 한동안 건너뛴다. 모델은 그대로이고 키만 바뀐다.
  */
 
-export const AI_MODEL = "claude-sonnet-5-5";
+export const AI_MODEL = "claude-sonnet-5-6";
 
 /** 먼저 쓰는 순서. CLAUDE321 이 한도에 닿으면 CLAUDE123 으로 넘어간다. */
 const KEY_ENV_NAMES = ["CLAUDE321", "CLAUDE123", "ANTHROPIC_API_KEY"] as const;
